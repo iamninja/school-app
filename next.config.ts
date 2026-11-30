@@ -2,6 +2,12 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
+  // Next.js logs every Server Function call WITH its arguments in `next dev`,
+  // which printed secrets typed into the Business tab (myDATA keys) into the
+  // terminal. Arguments here can be credentials, so never log them.
+  logging: {
+    serverFunctions: false,
+  },
   async headers() {
     return [
       {

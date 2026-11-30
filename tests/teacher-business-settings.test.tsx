@@ -158,3 +158,69 @@ describe("TeacherBusinessSettings - check a myDATA MARK", () => {
     expect(businessActions.checkMyDataMarkAction).not.toHaveBeenCalled();
   });
 });
+
+describe("TeacherBusinessSettings removing a credential", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function renderWithProductionKey() {
+    render(
+      <TeacherBusinessSettings
+        initialProfile={profile}
+        initialIntegrations={[
+          {
+            provider: "aade_mydata",
+            active_environment: "sandbox",
+            enabled: true,
+            updated_at: "2026-08-20T00:00:00Z",
+          },
+        ]}
+        initialCredentialStatuses={{
+          "aade_mydata:user_id:production": {
+            hasValue: true,
+            lastFour: "1234",
+            updatedAt: "2026-08-20T00:00:00Z",
+            lastUsedAt: null,
+          },
+        }}
+      />,
+    );
+  }
+
+  it("asks in the page, not with a browser dialog, then removes on confirm", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    vi.mocked(businessActions.deleteCredentialAction).mockResolvedValue({
+      hasValue: false,
+      lastFour: null,
+      updatedAt: null,
+      lastUsedAt: null,
+    });
+    const user = userEvent.setup();
+    renderWithProductionKey();
+
+    await user.click(screen.getByRole("button", { name: /remove .* for production/i }));
+    expect(businessActions.deleteCredentialAction).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /^remove$/i }));
+    expect(businessActions.deleteCredentialAction).toHaveBeenCalledWith(
+      "aade_mydata",
+      "user_id",
+      "production",
+    );
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when cancelled", async () => {
+    const user = userEvent.setup();
+    renderWithProductionKey();
+
+    await user.click(screen.getByRole("button", { name: /remove .* for production/i }));
+    await user.click(screen.getByRole("button", { name: /^cancel$/i }));
+
+    expect(businessActions.deleteCredentialAction).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: /remove .* for production/i }),
+    ).toBeInTheDocument();
+  });
+});

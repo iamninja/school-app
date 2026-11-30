@@ -240,18 +240,19 @@ export function TeacherBusinessSettings({
     }
   };
 
+  // Two-step, in-page confirmation (click the bin, then "Remove"): a native
+  // window.confirm() is blocked in some browsers and embedded panes, where it
+  // silently counts as "Cancel" and the bin appears to do nothing.
+  const [confirmingDelete, setConfirmingDelete] = React.useState<string | null>(
+    null,
+  );
+
   const handleDeleteCredential = async (
     provider: string,
     credentialKey: string,
     environment: "sandbox" | "production",
   ) => {
-    if (
-      !window.confirm(
-        "Remove this credential? Any integration using it will stop working until a new one is set.",
-      )
-    ) {
-      return;
-    }
+    setConfirmingDelete(null);
     try {
       const status = await deleteCredentialAction(
         provider,
@@ -448,10 +449,8 @@ export function TeacherBusinessSettings({
                     {environment} credentials
                   </p>
                   {credentialKeys.map((credentialKey) => {
-                    const status =
-                      statuses[
-                        `${integration.provider}:${credentialKey}:${environment}`
-                      ];
+                    const key = `${integration.provider}:${credentialKey}:${environment}`;
+                    const status = statuses[key];
                     return (
                       <div
                         key={credentialKey}
@@ -488,23 +487,44 @@ export function TeacherBusinessSettings({
                           >
                             {status?.hasValue ? "Replace" : "Set"}
                           </Button>
-                          {status?.hasValue && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Remove ${CREDENTIAL_LABELS[credentialKey] ?? credentialKey} for ${environment}`}
-                              onClick={() =>
-                                void handleDeleteCredential(
-                                  integration.provider,
-                                  credentialKey,
-                                  environment,
-                                )
-                              }
-                            >
-                              <Trash2Icon className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
+                          {status?.hasValue &&
+                            (confirmingDelete === key ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="destructive"
+                                  size="sm"
+                                  onClick={() =>
+                                    void handleDeleteCredential(
+                                      integration.provider,
+                                      credentialKey,
+                                      environment,
+                                    )
+                                  }
+                                >
+                                  Remove
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setConfirmingDelete(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Remove ${CREDENTIAL_LABELS[credentialKey] ?? credentialKey} for ${environment}`}
+                                title="Remove - anything using it stops working until a new one is set"
+                                onClick={() => setConfirmingDelete(key)}
+                              >
+                                <Trash2Icon className="h-3.5 w-3.5" />
+                              </Button>
+                            ))}
                         </span>
                       </div>
                     );
