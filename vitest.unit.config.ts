@@ -43,6 +43,7 @@ export default defineConfig({
       "tests/auth-confirm-route.test.ts",
       "tests/class-files-route.test.ts",
       "tests/proxy.test.ts",
+      "tests/viva-client.test.ts",
     ],
   },
   resolve: {
