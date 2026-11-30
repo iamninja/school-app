@@ -62,6 +62,7 @@ export default defineConfig({
       "tests/push-absences-reminders.test.ts",
       "tests/push-attendance-alerts.test.ts",
       "tests/viva-client.test.ts",
+      "tests/mydata-production-guard.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same
     // jsdom environment and module graph (React/Radix/KaTeX etc.) instead of

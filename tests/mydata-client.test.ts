@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { getDecryptedCredentialForEnvironment } from "@/lib/integrations/credentials";
@@ -16,6 +16,18 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/integrations/credentials", () => ({
   getDecryptedCredentialForEnvironment: vi.fn(async () => "user-id"),
 }));
+
+// The production URL tests below only make sense on the live deployment:
+// everywhere else assertMyDataProductionAllowed() refuses production (see
+// tests/mydata-production-guard.test.ts). Pretend to be that deployment.
+beforeEach(() => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("NODE_ENV", "production");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 /**
  * Production got a real HTTP 404 from AADE (2026-09-01) because SendInvoices

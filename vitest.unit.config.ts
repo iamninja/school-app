@@ -44,6 +44,7 @@ export default defineConfig({
       "tests/class-files-route.test.ts",
       "tests/proxy.test.ts",
       "tests/viva-client.test.ts",
+      "tests/mydata-production-guard.test.ts",
     ],
   },
   resolve: {
