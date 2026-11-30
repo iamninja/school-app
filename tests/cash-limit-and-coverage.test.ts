@@ -26,6 +26,8 @@ vi.mock("@/lib/auth/require-teacher", () => ({
 }));
 
 vi.mock("@/lib/mydata/client", () => ({
+  assertMyDataProductionAllowed: vi.fn(),
+  assertOnlinePaymentMyDataProductionAllowed: vi.fn(),
   getActiveMyDataEnvironment: vi.fn(),
   sendInvoiceXml: vi.fn(),
   verifyReceiptMark: vi.fn(),

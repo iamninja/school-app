@@ -19,6 +19,8 @@ vi.mock("@/lib/auth/require-teacher", () => ({
 }));
 
 vi.mock("@/lib/mydata/client", () => ({
+  assertMyDataProductionAllowed: vi.fn(),
+  assertOnlinePaymentMyDataProductionAllowed: vi.fn(),
   getActiveMyDataEnvironment: vi.fn(),
   sendInvoiceXml: vi.fn(),
   verifyReceiptMark: vi.fn(),
@@ -608,6 +610,90 @@ describe("submitReceiptToMyDataAction", () => {
     ].value;
     const loggedRequest = vi.mocked(logChain.insert).mock.calls[0][0].request_xml;
     expect(loggedRequest.length).toBe(20000);
+  });
+});
+
+describe("submitReceiptToMyData (lib/mydata/submit-receipt)", () => {
+  const sentClient = () =>
+    createMockSupabaseClient({
+      receipts: [
+        { data: receiptRow, error: null },
+        {
+          data: { ...receiptRow, mydata_status: "submitted", mydata_mark: "1" },
+          error: null,
+        },
+      ],
+      receipt_line_items: { data: [], error: null },
+      business_profile: { data: businessProfile, error: null },
+      mydata_submission_log: { data: null, error: null },
+    });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(requireTeacher).mockResolvedValue(undefined);
+    const mydata = await import("@/lib/mydata/client");
+    vi.mocked(mydata.assertMyDataProductionAllowed).mockImplementation(() => {});
+    vi.mocked(mydata.assertOnlinePaymentMyDataProductionAllowed).mockImplementation(
+      () => {},
+    );
+    vi.mocked(mydata.sendInvoiceXml).mockResolvedValue({
+      ok: true,
+      mark: "1",
+      uid: null,
+      qrUrl: null,
+      raw: "<ResponseDoc/>",
+      warning: null,
+    });
+  });
+
+  it("reads the active environment once and sends to that same environment", async () => {
+    const mydata = await import("@/lib/mydata/client");
+    vi.mocked(mydata.getActiveMyDataEnvironment).mockResolvedValue("sandbox");
+    vi.mocked(createClient).mockResolvedValue(sentClient() as never);
+
+    await submitReceiptToMyDataAction("receipt-1");
+
+    expect(mydata.getActiveMyDataEnvironment).toHaveBeenCalledTimes(1);
+    expect(mydata.sendInvoiceXml).toHaveBeenCalledWith("<InvoicesDoc />", "sandbox");
+    expect(mydata.assertMyDataProductionAllowed).not.toHaveBeenCalled();
+  });
+
+  it("when production is refused, sends nothing and leaves the receipt and log untouched", async () => {
+    const mydata = await import("@/lib/mydata/client");
+    vi.mocked(mydata.getActiveMyDataEnvironment).mockResolvedValue("production");
+    vi.mocked(mydata.assertMyDataProductionAllowed).mockImplementation(() => {
+      throw new ExpectedError("myDATA production is disabled in this environment");
+    });
+    const client = sentClient();
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(submitReceiptToMyDataAction("receipt-1")).rejects.toThrow(
+      /production is disabled/,
+    );
+
+    expect(mydata.sendInvoiceXml).not.toHaveBeenCalled();
+    const tables = client.from.mock.calls.map(([t]) => t);
+    expect(tables).not.toContain("mydata_submission_log");
+    // Only the initial fetch touched receipts - no update.
+    expect(tables.filter((t) => t === "receipts")).toHaveLength(1);
+  });
+
+  it("works with any Supabase client (e.g. the service role) and applies the online-payment rule", async () => {
+    const mydata = await import("@/lib/mydata/client");
+    const { submitReceiptToMyData } = await import("@/lib/mydata/submit-receipt");
+    vi.mocked(mydata.getActiveMyDataEnvironment).mockResolvedValue("production");
+    vi.mocked(mydata.assertOnlinePaymentMyDataProductionAllowed).mockImplementation(() => {
+      throw new ExpectedError("Viva Wallet is not in live mode");
+    });
+
+    await expect(
+      submitReceiptToMyData(sentClient() as never, "receipt-1", {
+        source: "online_payment",
+      }),
+    ).rejects.toThrow(/Viva/);
+
+    expect(mydata.sendInvoiceXml).not.toHaveBeenCalled();
+    expect(requireTeacher).not.toHaveBeenCalled();
   });
 });
 
