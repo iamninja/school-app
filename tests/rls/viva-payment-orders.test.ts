@@ -162,6 +162,7 @@ describe("RLS: Viva payment orders", () => {
         p_order_code: "1",
         p_transaction_id: randomUUID(),
         p_amount: 1,
+        p_payment_method: 7,
       });
       expect(settle.error).not.toBeNull();
 
@@ -222,6 +223,7 @@ describe("RLS: Viva payment orders", () => {
         p_order_code: order.order_code,
         p_transaction_id: txn,
         p_amount: 50,
+        p_payment_method: 7,
       });
       expect(first.error).toBeNull();
       const firstRow = first.data?.[0];
@@ -233,6 +235,7 @@ describe("RLS: Viva payment orders", () => {
         p_order_code: order.order_code,
         p_transaction_id: txn,
         p_amount: 50,
+        p_payment_method: 7,
       });
       expect(second.data?.[0]?.receipt_id).toBe(firstRow?.receipt_id);
       // Only the first call issued it, so only it submits to myDATA.
@@ -263,6 +266,7 @@ describe("RLS: Viva payment orders", () => {
         p_order_code: order.order_code,
         p_transaction_id: randomUUID(),
         p_amount: 79.99,
+        p_payment_method: 7,
       });
       expect(data?.[0]?.status).toBe("needs_review");
       expect(data?.[0]?.receipt_id).toBeNull();
@@ -282,8 +286,53 @@ describe("RLS: Viva payment orders", () => {
         p_order_code: "0000000000000001",
         p_transaction_id: randomUUID(),
         p_amount: 1,
+        p_payment_method: 7,
       });
       expect(error?.message).toMatch(/Unknown Viva order/);
+    });
+
+    it("records an IRIS payment's receipt as AADE 8", async () => {
+      const order = await createOrder({ amount: 30 });
+      const { data, error } = await admin.rpc("settle_viva_order", {
+        p_order_code: order.order_code,
+        p_transaction_id: randomUUID(),
+        p_amount: 30,
+        p_payment_method: 8,
+      });
+      expect(error).toBeNull();
+
+      const { data: receipt } = await admin
+        .from("receipts")
+        .select("payment_method, notes")
+        .eq("id", data![0].receipt_id)
+        .single();
+      expect(receipt?.payment_method).toBe(8);
+      expect(receipt?.notes).toMatch(/IRIS/);
+
+      const { data: credit } = await admin
+        .from("family_balance_transactions")
+        .select("payment_method")
+        .eq("receipt_id", data![0].receipt_id)
+        .single();
+      expect(credit?.payment_method).toBe(8);
+    });
+
+    it.each([3, 6, null])("refuses payment method %s, leaving the order pending", async (method) => {
+      const order = await createOrder({ amount: 20 });
+      const { error } = await admin.rpc("settle_viva_order", {
+        p_order_code: order.order_code,
+        p_transaction_id: randomUUID(),
+        p_amount: 20,
+        p_payment_method: method,
+      });
+      expect(error?.message).toMatch(/Unsupported payment method/);
+
+      const { data: row } = await admin
+        .from("viva_payment_orders")
+        .select("status, receipt_id")
+        .eq("id", order.id)
+        .single();
+      expect(row).toEqual({ status: "pending", receipt_id: null });
     });
 
     it("posts the covered months for a prepayment and nets them to zero", async () => {
@@ -299,6 +348,7 @@ describe("RLS: Viva payment orders", () => {
         p_order_code: order.order_code,
         p_transaction_id: randomUUID(),
         p_amount: 240,
+        p_payment_method: 7,
       });
       expect(error).toBeNull();
       const receiptId = data?.[0]?.receipt_id as string;

@@ -12,6 +12,7 @@ import {
   retrieveTransaction,
 } from "./client";
 import { logVivaCall } from "./log";
+import { aadePaymentMethodFor, describeVivaMethod } from "./payment-method";
 import {
   CUSTOM_AMOUNT_MAX,
   CUSTOM_AMOUNT_MIN,
@@ -200,10 +201,55 @@ export async function verifyAndSettle(transactionId: string): Promise<SettleResu
     };
   }
 
+  // The receipt's AADE payment method comes from how Viva says it was paid.
+  // No clear code (PayPal, Klarna, ...) means no automatic receipt: park the
+  // order for the teacher rather than file a wrong code with myDATA.
+  const paymentMethod = aadePaymentMethodFor(transaction);
+  if (paymentMethod === null) {
+    const method = describeVivaMethod(transaction);
+    const { error: parkError } = await createServiceRoleClient()
+      .from("viva_payment_orders")
+      .update({
+        status: "needs_review",
+        viva_transaction_id: transaction.transactionId,
+        last_error: `Paid with ${method}: no automatic receipt for this method - issue it by hand`,
+      })
+      .eq("id", order.id)
+      .in("status", ["pending", "failed", "expired"]);
+    await logVivaCall({
+      ...base,
+      kind: "settle",
+      success: false,
+      error: parkError
+        ? parkError.message
+        : `Not settled: no AADE payment method for ${method}`,
+      requestBody: {
+        statusId: transaction.statusId,
+        transactionTypeId: transaction.transactionTypeId,
+        bankId: transaction.bankId,
+        paidCents: transaction.amountCents,
+        expectedCents,
+      },
+    });
+    if (parkError) throw parkError;
+    Sentry.captureMessage("Viva payment with no AADE payment method", {
+      level: "warning",
+      tags: { area: "viva-settle" },
+      extra: { orderId: order.id, method },
+    });
+    return {
+      outcome: "needs_review",
+      orderId: order.id,
+      familyId: order.family_id,
+      receiptLabel: null,
+    };
+  }
+
   const { data, error } = await createServiceRoleClient().rpc("settle_viva_order", {
     p_order_code: transaction.orderCode,
     p_transaction_id: transaction.transactionId,
     p_amount: transaction.amountCents / 100,
+    p_payment_method: paymentMethod,
   });
 
   const row = (
@@ -223,6 +269,9 @@ export async function verifyAndSettle(transactionId: string): Promise<SettleResu
       statusId: transaction.statusId,
       paidCents: transaction.amountCents,
       expectedCents,
+      transactionTypeId: transaction.transactionTypeId,
+      bankId: transaction.bankId,
+      paymentMethod,
     },
     response: row ?? null,
   });

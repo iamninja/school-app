@@ -313,7 +313,9 @@ describe("retrieveTransaction", () => {
     "amount": 120.5,
     "orderCode": ${BIG_ORDER_CODE},
     "statusId": "F",
-    "fullName": "George Seferis"
+    "fullName": "George Seferis",
+    "transactionTypeId": 5,
+    "bankId": "NET_VISA"
   }`;
 
   it("GETs the transaction and returns status, exact order code and amount", async () => {
@@ -332,6 +334,8 @@ describe("retrieveTransaction", () => {
       orderCode: BIG_ORDER_CODE,
       amount: 120.5,
       amountCents: 12050,
+      transactionTypeId: 5,
+      bankId: "NET_VISA",
     });
   });
 
@@ -514,5 +518,26 @@ describe("call log", () => {
     const entry = loggedEntries().find((e) => e.kind === "webhook_key");
     expect(entry).toMatchObject({ success: true, httpStatus: 200 });
     expect(JSON.stringify(loggedEntries())).not.toContain("SECRET-KEY");
+  });
+});
+
+describe("retrieveTransaction - payment method fields", () => {
+  it("returns Viva's transaction type and bank id", async () => {
+    mockFetch(
+      () =>
+        new Response(
+          `{"amount": 10, "orderCode": 1, "statusId": "F", "transactionTypeId": 60, "bankId": "NET_IRIS"}`,
+        ),
+    );
+    const transaction = await retrieveTransaction(TRANSACTION_ID);
+    expect(transaction.transactionTypeId).toBe(60);
+    expect(transaction.bankId).toBe("NET_IRIS");
+  });
+
+  it("returns null when Viva leaves them out", async () => {
+    mockFetch(() => new Response(`{"amount": 10, "orderCode": 1, "statusId": "F"}`));
+    const transaction = await retrieveTransaction(TRANSACTION_ID);
+    expect(transaction.transactionTypeId).toBeNull();
+    expect(transaction.bankId).toBeNull();
   });
 });

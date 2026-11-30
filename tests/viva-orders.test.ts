@@ -40,13 +40,21 @@ const ORDER = {
   receipt_id: null,
 };
 
-function transaction(statusId: string, amount = 50) {
+function transaction(
+  statusId: string,
+  amount = 50,
+  method: { transactionTypeId: number | null; bankId: string | null } = {
+    transactionTypeId: 5,
+    bankId: "NET_VISA",
+  },
+) {
   return {
     transactionId: TXN,
     statusId,
     orderCode: ORDER_CODE,
     amount,
     amountCents: Math.round(amount * 100),
+    ...method,
   };
 }
 
@@ -99,6 +107,7 @@ describe("verifyAndSettle", () => {
       p_order_code: ORDER_CODE,
       p_transaction_id: TXN,
       p_amount: 50,
+      p_payment_method: 7,
     });
     expect(submitReceiptToMyData).toHaveBeenCalledTimes(1);
     expect(vi.mocked(submitReceiptToMyData).mock.calls[0][1]).toBe("receipt-1");
@@ -207,5 +216,56 @@ describe("verifyAndSettle", () => {
     await verifyAndSettle(TXN);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("verifyAndSettle - payment method", () => {
+  const PAID = {
+    data: [{ status: "paid", receipt_id: "receipt-1", transaction_id: TXN, issued: true }],
+    error: null,
+  };
+
+  it("files an IRIS payment as AADE 8", async () => {
+    vi.mocked(retrieveTransaction).mockResolvedValue(
+      transaction("F", 50, { transactionTypeId: 60, bankId: "NET_IRIS" }),
+    );
+    const db = useDb(PAID);
+
+    await verifyAndSettle(TXN);
+
+    expect(db.rpc).toHaveBeenCalledWith(
+      "settle_viva_order",
+      expect.objectContaining({ p_payment_method: 8 }),
+    );
+    expect(settleLog()?.requestBody).toMatchObject({ transactionTypeId: 60, paymentMethod: 8 });
+  });
+
+  it("files an Apple Pay / Google Pay wallet charge as card (AADE 7)", async () => {
+    vi.mocked(retrieveTransaction).mockResolvedValue(
+      transaction("F", 50, { transactionTypeId: 9, bankId: null }),
+    );
+    const db = useDb(PAID);
+
+    await verifyAndSettle(TXN);
+
+    expect(db.rpc).toHaveBeenCalledWith(
+      "settle_viva_order",
+      expect.objectContaining({ p_payment_method: 7 }),
+    );
+  });
+
+  it("parks a method with no AADE code for review instead of issuing a receipt", async () => {
+    vi.mocked(retrieveTransaction).mockResolvedValue(
+      transaction("F", 50, { transactionTypeId: 48, bankId: "NET_PAYPAL" }),
+    );
+    const db = useDb(PAID);
+
+    const result = await verifyAndSettle(TXN);
+
+    expect(result.outcome).toBe("needs_review");
+    expect(db.rpc).not.toHaveBeenCalled();
+    expect(submitReceiptToMyData).not.toHaveBeenCalled();
+    expect(settleLog()?.error).toMatch(/type 48 \(NET_PAYPAL\)/);
+    expect(Sentry.captureMessage).toHaveBeenCalled();
   });
 });

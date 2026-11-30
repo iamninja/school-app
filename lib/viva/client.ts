@@ -424,6 +424,13 @@ export interface VivaTransaction {
   amount: number;
   /** The same amount in whole cents, for exact comparisons. */
   amountCents: number;
+  /**
+   * How it was paid (Viva "TransactionTypeId": 5 card charge, 60 IRIS, ...),
+   * or null if Viva left it out. See lib/viva/payment-method.ts.
+   */
+  transactionTypeId: number | null;
+  /** e.g. "NET_VISA", "NET_IRIS"; null if Viva left it out. */
+  bankId: string | null;
 }
 
 /**
@@ -472,6 +479,9 @@ export async function retrieveTransaction(
     orderCode,
     amount,
     amountCents: Math.round(amount * 100),
+    transactionTypeId:
+      typeof body.transactionTypeId === "number" ? body.transactionTypeId : null,
+    bankId: typeof body.bankId === "string" && body.bankId !== "" ? body.bankId : null,
   };
 }
 
