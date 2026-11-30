@@ -16,6 +16,12 @@ vi.mock("@/app/protected/teacher/billing-actions", () => ({
   prepayFamilyMonthsAction: vi.fn(),
   previewFamilyPrepaymentAction: vi.fn(),
   runMonthlyChargesAction: vi.fn(),
+  // Viva online payments: none for these families, and payments off.
+  listFamilyOnlinePaymentsAction: vi.fn(async () => []),
+  getVivaOrderLogAction: vi.fn(async () => []),
+  getFamilyPaymentLinkAction: vi.fn(async () => ({ enabled: false, url: null })),
+  createFamilyPaymentLinkAction: vi.fn(),
+  deleteFamilyPaymentLinkAction: vi.fn(),
 }));
 
 vi.mock("sonner", () => ({

@@ -5,10 +5,14 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 
 import {
+  createFamilyPaymentLinkAction,
+  deleteFamilyPaymentLinkAction,
+  getFamilyPaymentLinkAction,
   getVivaOrderLogAction,
   listFamilyOnlinePaymentsAction,
 } from "@/app/protected/teacher/billing-actions";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -223,5 +227,163 @@ function LogBody({ label, value }: { label: string; value: unknown }) {
         {text}
       </pre>
     </details>
+  );
+}
+
+/**
+ * The family's shareable payment link: create it, copy it to send by
+ * Viber/SMS/email, or replace/revoke it (the old link stops working).
+ * Hidden when online payments are not set up on this site.
+ */
+export function FamilyPaymentLink({ familyId }: { familyId: string }) {
+  const [state, setState] = React.useState<{
+    enabled: boolean;
+    url: string | null;
+  } | null>(null);
+  const [isBusy, setIsBusy] = React.useState(false);
+  const [confirming, setConfirming] = React.useState<"replace" | "revoke" | null>(
+    null,
+  );
+
+  React.useEffect(() => {
+    let cancelled = false;
+    getFamilyPaymentLinkAction(familyId)
+      .then((data) => {
+        if (!cancelled) setState(data);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          toast.error(getErrorMessage(error, "Failed to load the payment link"));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [familyId]);
+
+  if (!state?.enabled) {
+    return null;
+  }
+
+  const copy = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Payment link copied");
+    } catch {
+      toast.error("Could not copy - select the link and copy it by hand");
+    }
+  };
+
+  const create = async () => {
+    setConfirming(null);
+    setIsBusy(true);
+    try {
+      const url = await createFamilyPaymentLinkAction(familyId);
+      setState({ enabled: true, url });
+      await copy(url);
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Failed to create the payment link"));
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const revoke = async () => {
+    setConfirming(null);
+    setIsBusy(true);
+    try {
+      await deleteFamilyPaymentLinkAction(familyId);
+      setState({ enabled: true, url: null });
+      toast.success("Payment link revoked");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Failed to revoke the payment link"));
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">Payment link</p>
+      {state.url ? (
+        <>
+          <Input
+            readOnly
+            value={state.url}
+            aria-label="Payment link"
+            onFocus={(event) => event.currentTarget.select()}
+            className="font-mono text-xs"
+          />
+          {confirming ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">
+                {confirming === "replace"
+                  ? "The current link will stop working."
+                  : "The link will stop working."}
+              </span>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={isBusy}
+                onClick={() => void (confirming === "replace" ? create() : revoke())}
+              >
+                {confirming === "replace" ? "Replace" : "Revoke"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirming(null)}
+              >
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => void copy(state.url!)}>
+                Copy link
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isBusy}
+                onClick={() => setConfirming("replace")}
+              >
+                New link
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isBusy}
+                onClick={() => setConfirming("revoke")}
+              >
+                Revoke
+              </Button>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Anyone with this link can see what the family owes and pay it.
+          </p>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isBusy}
+            onClick={() => void create()}
+          >
+            Create payment link
+          </Button>
+          <span className="text-xs text-muted-foreground">
+            For families paying without a portal login.
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

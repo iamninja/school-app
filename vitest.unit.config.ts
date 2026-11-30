@@ -49,6 +49,7 @@ export default defineConfig({
       "tests/viva-webhook-route.test.ts",
       "tests/viva-start-payment.test.ts",
       "tests/parent-payment-actions.test.ts",
+      "tests/viva-payment-links.test.ts",
     ],
   },
   resolve: {
