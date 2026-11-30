@@ -490,6 +490,23 @@ describe("call log", () => {
     expect(entry?.error).toMatch(/ECONNRESET/);
   });
 
+  it("links a transaction lookup to its order code from Viva's answer", async () => {
+    mockFetch(
+      () =>
+        new Response(
+          `{"amount": 10, "orderCode": ${BIG_ORDER_CODE}, "statusId": "F"}`,
+        ),
+    );
+    await retrieveTransaction(TRANSACTION_ID);
+
+    const entry = loggedEntries().find((e) => e.kind === "retrieve_transaction");
+    expect(entry).toMatchObject({
+      transactionId: TRANSACTION_ID,
+      orderCode: BIG_ORDER_CODE,
+      success: true,
+    });
+  });
+
   it("never logs the webhook verification key", async () => {
     mockFetch(() => new Response(`{"key": "SECRET-KEY"}`));
     await getWebhookKey();

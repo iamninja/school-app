@@ -118,8 +118,15 @@ function submitToMyDataAfterResponse(receiptId: string): void {
         source: "online_payment",
       });
     } catch (error: unknown) {
+      // The receipt stays "not submitted"/"failed" for the teacher to retry
+      // from the Receipts tab; say why in the server log too.
+      console.warn(
+        `[viva] receipt ${receiptId} was not sent to myDATA: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
       // Expected refusals (integration off, production blocked here) are
-      // normal and visible on the receipt; only surprises go to Sentry.
+      // normal; only surprises go to Sentry.
       if (!(error instanceof ExpectedError)) {
         Sentry.captureException(error, {
           tags: { area: "viva-mydata-submit" },

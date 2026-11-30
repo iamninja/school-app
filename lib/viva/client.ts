@@ -246,6 +246,11 @@ async function apiRequest(
     context?: VivaLogContext;
     /** False when the response carries a secret (the webhook key). */
     logResponseBody?: boolean;
+    /**
+     * Context only known from the response (the order code of a looked-up
+     * transaction), so the row links to its order in the Details view.
+     */
+    contextFromResponse?: (body: string) => VivaLogContext;
   },
 ): Promise<string> {
   const config = getConfig();
@@ -259,6 +264,7 @@ async function apiRequest(
   ) =>
     logVivaCall({
       ...log.context,
+      ...(response && log.contextFromResponse ? log.contextFromResponse(response) : {}),
       kind: log.kind,
       environment: config.environment,
       httpStatus,
@@ -439,6 +445,10 @@ export async function retrieveTransaction(
     {
       kind: "retrieve_transaction",
       context: { transactionId, ...logContext },
+      contextFromResponse: (body) => {
+        const orderCode = extractNumericField(body, "orderCode");
+        return orderCode ? { orderCode } : {};
+      },
     },
   );
 
