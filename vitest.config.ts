@@ -65,6 +65,8 @@ export default defineConfig({
       "tests/mydata-production-guard.test.ts",
       "tests/viva-orders.test.ts",
       "tests/viva-webhook-route.test.ts",
+      "tests/viva-start-payment.test.ts",
+      "tests/parent-payment-actions.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same
     // jsdom environment and module graph (React/Radix/KaTeX etc.) instead of

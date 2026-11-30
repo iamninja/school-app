@@ -47,6 +47,8 @@ export default defineConfig({
       "tests/mydata-production-guard.test.ts",
       "tests/viva-orders.test.ts",
       "tests/viva-webhook-route.test.ts",
+      "tests/viva-start-payment.test.ts",
+      "tests/parent-payment-actions.test.ts",
     ],
   },
   resolve: {

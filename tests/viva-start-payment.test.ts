@@ -1,0 +1,194 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("@sentry/nextjs", () => ({
+  captureException: vi.fn(),
+  captureMessage: vi.fn(),
+}));
+vi.mock("@/lib/viva/log", () => ({ logVivaCall: vi.fn(async () => {}) }));
+vi.mock("@/lib/viva/client", () => ({
+  retrieveTransaction: vi.fn(),
+  getVivaEnvironment: vi.fn(() => "demo"),
+  createPaymentOrder: vi.fn(async () => ({ orderCode: "9007199254740993" })),
+  checkoutUrl: vi.fn(
+    (code: string) => `https://demo.vivapayments.com/web/checkout?ref=${code}`,
+  ),
+}));
+vi.mock("@/lib/supabase/server", () => ({ createServiceRoleClient: vi.fn() }));
+vi.mock("@/lib/mydata/submit-receipt", () => ({ submitReceiptToMyData: vi.fn() }));
+
+import { ExpectedError } from "@/lib/expected-error";
+import { createServiceRoleClient } from "@/lib/supabase/server";
+import { createPaymentOrder, getVivaEnvironment } from "@/lib/viva/client";
+import { buildPaymentOptions, planOrder, startPayment } from "@/lib/viva/orders";
+import {
+  buildPrepayChoices,
+  roundCents,
+  type PaymentOptions,
+} from "@/lib/viva/payment-options";
+import { createMockSupabaseClient } from "./support/mock-supabase";
+
+const OPTIONS: PaymentOptions = {
+  balanceDue: 120,
+  monthlyAmount: 100,
+  prepay: buildPrepayChoices(120, 100, ["2027-10-01", "2027-11-01", "2027-12-01"]),
+  customMin: 1,
+  customMax: 2000,
+};
+
+/** A mock whose rpc answers per function name. */
+function useDb(opts: {
+  balance: number;
+  remaining: number;
+  monthly?: number;
+  periods?: string[];
+  insertedId?: string;
+}) {
+  const client = createMockSupabaseClient({
+    families: { data: { balance: opts.balance }, error: null },
+    viva_payment_orders: { data: { id: opts.insertedId ?? "order-1" }, error: null },
+  });
+  client.rpc = vi.fn(async (name: string) => {
+    if (name === "remaining_billable_months") return { data: opts.remaining, error: null };
+    if (name === "preview_family_prepayment") {
+      return {
+        data: [{ periods: opts.periods ?? [], monthly_amount: opts.monthly ?? 0 }],
+        error: null,
+      };
+    }
+    return { data: null, error: null };
+  }) as unknown as typeof client.rpc;
+  vi.mocked(createServiceRoleClient).mockReturnValue(
+    client as unknown as ReturnType<typeof createServiceRoleClient>,
+  );
+  return client;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getVivaEnvironment).mockReturnValue("demo");
+});
+
+describe("buildPrepayChoices", () => {
+  it("adds the outstanding balance to each month count", () => {
+    expect(OPTIONS.prepay.map((c) => [c.months, c.total, c.lastPeriod])).toEqual([
+      [1, 220, "2027-10-01"],
+      [2, 320, "2027-11-01"],
+      [3, 420, "2027-12-01"],
+    ]);
+  });
+
+  it("offers nothing without monthly tuition", () => {
+    expect(buildPrepayChoices(0, 0, ["2027-10-01"])).toEqual([]);
+  });
+
+  it("rounds to whole cents", () => {
+    expect(roundCents(0.1 + 0.2)).toBe(0.3);
+    expect(buildPrepayChoices(0, 33.33, ["a", "b", "c"])[2].total).toBe(99.99);
+  });
+});
+
+describe("buildPaymentOptions", () => {
+  it("caps prepay at the months left in the school year", async () => {
+    const db = useDb({
+      balance: 50,
+      remaining: 2,
+      monthly: 80,
+      periods: ["2027-04-01", "2027-05-01"],
+    });
+
+    const options = await buildPaymentOptions("family-1");
+
+    expect(db.rpc).toHaveBeenCalledWith("preview_family_prepayment", {
+      p_family_id: "family-1",
+      p_months: 2,
+    });
+    expect(options.balanceDue).toBe(50);
+    expect(options.prepay.map((c) => c.months)).toEqual([1, 2]);
+    expect(options.prepay[1].total).toBe(210);
+  });
+
+  it("offers no prepay at the end of the school year, and no balance when in credit", async () => {
+    const db = useDb({ balance: -30, remaining: 0 });
+
+    const options = await buildPaymentOptions("family-1");
+
+    expect(options.balanceDue).toBe(0);
+    expect(options.prepay).toEqual([]);
+    expect(db.rpc).not.toHaveBeenCalledWith("preview_family_prepayment", expect.anything());
+  });
+});
+
+describe("planOrder", () => {
+  it("pays exactly the balance", () => {
+    const plan = planOrder(OPTIONS, { kind: "balance" });
+    expect(plan.amount).toBe(120);
+    expect(plan.lineItems).toEqual([
+      { student_id: null, description: "Εξόφληση υπολοίπου διδάκτρων", amount: 120 },
+    ]);
+    expect(plan.coversStart).toBeNull();
+  });
+
+  it("refuses to pay a balance that is not owed", () => {
+    expect(() => planOrder({ ...OPTIONS, balanceDue: 0 }, { kind: "balance" })).toThrow(
+      ExpectedError,
+    );
+  });
+
+  it("prepays months plus the balance, as two lines that add up", () => {
+    const plan = planOrder(OPTIONS, { kind: "prepay", months: 2 });
+    expect(plan.amount).toBe(320);
+    expect(plan.coversStart).toBe("2027-10-01");
+    expect(plan.coversEnd).toBe("2027-11-01");
+    expect(plan.lineItems.map((l) => l.amount)).toEqual([120, 200]);
+    expect(plan.lineItems[1].description).toBe("Δίδακτρα 10/2027 – 11/2027");
+    expect(plan.lineItems.reduce((sum, l) => sum + l.amount, 0)).toBe(plan.amount);
+  });
+
+  it("refuses more months than the cap", () => {
+    expect(() => planOrder(OPTIONS, { kind: "prepay", months: 4 })).toThrow(ExpectedError);
+  });
+
+  it("accepts a custom amount within the limits and rounds it", () => {
+    expect(planOrder(OPTIONS, { kind: "custom", amount: 25.005 }).amount).toBe(25.01);
+  });
+
+  it.each([0.5, 2000.01, Number.NaN, -10])("refuses a custom amount of %s", (amount) => {
+    expect(() => planOrder(OPTIONS, { kind: "custom", amount })).toThrow(ExpectedError);
+  });
+});
+
+describe("startPayment", () => {
+  const input = {
+    familyId: "family-1",
+    choice: { kind: "balance" as const },
+    via: "portal" as const,
+    createdBy: "user-1",
+    payer: { name: "Μαρία Παπαδοπούλου", email: "maria@example.test" },
+  };
+
+  it("recomputes the amount on the server and returns Viva's checkout URL", async () => {
+    const db = useDb({ balance: 75.5, remaining: 0 });
+
+    const url = await startPayment(input);
+
+    expect(url).toBe("https://demo.vivapayments.com/web/checkout?ref=9007199254740993");
+    expect(createPaymentOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ amountCents: 7550, merchantTrns: "order-1" }),
+      { orderId: "order-1" },
+    );
+    expect(db.from).toHaveBeenCalledWith("viva_payment_orders");
+  });
+
+  it("marks the order failed and shows a friendly error when Viva refuses", async () => {
+    useDb({ balance: 75.5, remaining: 0 });
+    vi.mocked(createPaymentOrder).mockRejectedValueOnce(new Error("HTTP 400 bad source"));
+
+    await expect(startPayment(input)).rejects.toThrow(/δεν ήταν δυνατό να ξεκινήσει/);
+  });
+
+  it("refuses when Viva is not configured", async () => {
+    vi.mocked(getVivaEnvironment).mockReturnValue(null);
+    await expect(startPayment(input)).rejects.toThrow(ExpectedError);
+  });
+});

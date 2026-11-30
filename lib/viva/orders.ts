@@ -5,8 +5,22 @@ import { after } from "next/server";
 import { ExpectedError } from "@/lib/expected-error";
 import { submitReceiptToMyData } from "@/lib/mydata/submit-receipt";
 import { createServiceRoleClient } from "@/lib/supabase/server";
-import { getVivaEnvironment, retrieveTransaction } from "./client";
+import {
+  checkoutUrl,
+  createPaymentOrder,
+  getVivaEnvironment,
+  retrieveTransaction,
+} from "./client";
 import { logVivaCall } from "./log";
+import {
+  CUSTOM_AMOUNT_MAX,
+  CUSTOM_AMOUNT_MIN,
+  buildPrepayChoices,
+  formatPeriod,
+  roundCents,
+  type PaymentChoice,
+  type PaymentOptions,
+} from "./payment-options";
 
 /**
  * Settling Viva payments. Both the webhook and the return page call
@@ -231,4 +245,206 @@ export async function verifyAndSettle(transactionId: string): Promise<SettleResu
     familyId: order.family_id,
     receiptLabel: await receiptLabel(row?.receipt_id ?? null),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Starting a payment
+// ---------------------------------------------------------------------------
+
+/**
+ * What the family can pay online right now. Computed with the service-role
+ * client: callers (the parent action, the payment-link page) must have
+ * authorized access to `familyId` first.
+ */
+export async function buildPaymentOptions(familyId: string): Promise<PaymentOptions> {
+  const admin = createServiceRoleClient();
+
+  const { data: family, error: familyError } = await admin
+    .from("families")
+    .select("balance")
+    .eq("id", familyId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (familyError) throw familyError;
+  if (!family) throw new ExpectedError("Δεν βρέθηκε η οικογένεια");
+
+  const balanceDue = Math.max(roundCents(Number(family.balance)), 0);
+
+  const { data: maxMonths, error: capError } = await admin.rpc(
+    "remaining_billable_months",
+    { p_family_id: familyId },
+  );
+  if (capError) throw capError;
+
+  let monthlyAmount = 0;
+  let periods: string[] = [];
+  if (typeof maxMonths === "number" && maxMonths > 0) {
+    const { data, error } = await admin.rpc("preview_family_prepayment", {
+      p_family_id: familyId,
+      p_months: maxMonths,
+    });
+    if (error) throw error;
+    const row = (data as Array<{ periods: string[]; monthly_amount: number }> | null)?.[0];
+    monthlyAmount = roundCents(Number(row?.monthly_amount ?? 0));
+    periods = row?.periods ?? [];
+  }
+
+  return {
+    balanceDue,
+    monthlyAmount,
+    prepay: buildPrepayChoices(balanceDue, monthlyAmount, periods),
+    customMin: CUSTOM_AMOUNT_MIN,
+    customMax: CUSTOM_AMOUNT_MAX,
+  };
+}
+
+interface PlannedOrder {
+  kind: PaymentChoice["kind"];
+  amount: number;
+  customerTrns: string;
+  lineItems: Array<{ student_id: null; description: string; amount: number }>;
+  coversStart: string | null;
+  coversEnd: string | null;
+}
+
+/** Turns the chosen option into an amount the server computed itself. */
+export function planOrder(options: PaymentOptions, choice: PaymentChoice): PlannedOrder {
+  if (choice.kind === "balance") {
+    if (options.balanceDue <= 0) {
+      throw new ExpectedError("Δεν υπάρχει οφειλή για εξόφληση");
+    }
+    return {
+      kind: "balance",
+      amount: options.balanceDue,
+      customerTrns: "Εξόφληση διδάκτρων",
+      lineItems: [
+        { student_id: null, description: "Εξόφληση υπολοίπου διδάκτρων", amount: options.balanceDue },
+      ],
+      coversStart: null,
+      coversEnd: null,
+    };
+  }
+
+  if (choice.kind === "prepay") {
+    const option = options.prepay.find((item) => item.months === choice.months);
+    if (!option) {
+      throw new ExpectedError("Δεν είναι δυνατή η προπληρωμή τόσων μηνών");
+    }
+    const tuition = roundCents(option.total - options.balanceDue);
+    const range =
+      option.firstPeriod === option.lastPeriod
+        ? formatPeriod(option.firstPeriod)
+        : `${formatPeriod(option.firstPeriod)} – ${formatPeriod(option.lastPeriod)}`;
+    const lineItems: PlannedOrder["lineItems"] = [];
+    if (options.balanceDue > 0) {
+      lineItems.push({
+        student_id: null,
+        description: "Εξόφληση υπολοίπου διδάκτρων",
+        amount: options.balanceDue,
+      });
+    }
+    lineItems.push({ student_id: null, description: `Δίδακτρα ${range}`, amount: tuition });
+    return {
+      kind: "prepay",
+      amount: option.total,
+      customerTrns: `Δίδακτρα ${range}`,
+      lineItems,
+      coversStart: option.firstPeriod,
+      coversEnd: option.lastPeriod,
+    };
+  }
+
+  const amount = roundCents(Number(choice.amount));
+  if (
+    !Number.isFinite(amount) ||
+    amount < options.customMin ||
+    amount > options.customMax
+  ) {
+    throw new ExpectedError(
+      `Το ποσό πρέπει να είναι από ${options.customMin} έως ${options.customMax} €`,
+    );
+  }
+  return {
+    kind: "custom",
+    amount,
+    customerTrns: "Πληρωμή διδάκτρων",
+    lineItems: [{ student_id: null, description: "Πληρωμή διδάκτρων", amount }],
+    coversStart: null,
+    coversEnd: null,
+  };
+}
+
+export interface StartPaymentInput {
+  familyId: string;
+  choice: PaymentChoice;
+  via: "portal" | "link";
+  createdBy: string | null;
+  payer: { name: string | null; email: string | null };
+}
+
+/**
+ * Records the order, creates it at Viva and returns the Smart Checkout URL
+ * to redirect to. The caller must have authorized access to the family.
+ */
+export async function startPayment(input: StartPaymentInput): Promise<string> {
+  const environment = getVivaEnvironment();
+  if (!environment) {
+    throw new ExpectedError("Οι πληρωμές online δεν είναι διαθέσιμες");
+  }
+
+  const options = await buildPaymentOptions(input.familyId);
+  const plan = planOrder(options, input.choice);
+  const admin = createServiceRoleClient();
+
+  const { data: order, error: insertError } = await admin
+    .from("viva_payment_orders")
+    .insert({
+      family_id: input.familyId,
+      amount: plan.amount,
+      kind: plan.kind,
+      via: input.via,
+      environment,
+      recipient_name: input.payer.name?.trim() || "Γονέας",
+      line_items: plan.lineItems,
+      covers_period_start: plan.coversStart,
+      covers_period_end: plan.coversEnd,
+      created_by: input.createdBy,
+    })
+    .select("id")
+    .single();
+  if (insertError || !order) throw insertError ?? new Error("Order insert failed");
+
+  let orderCode: string;
+  try {
+    ({ orderCode } = await createPaymentOrder(
+      {
+        amountCents: Math.round(plan.amount * 100),
+        customerTrns: plan.customerTrns,
+        merchantTrns: order.id,
+        email: input.payer.email ?? undefined,
+        fullName: input.payer.name ?? undefined,
+      },
+      { orderId: order.id },
+    ));
+  } catch (error: unknown) {
+    await admin
+      .from("viva_payment_orders")
+      .update({
+        status: "failed",
+        last_error: error instanceof Error ? error.message.slice(0, 500) : "Viva error",
+      })
+      .eq("id", order.id);
+    Sentry.captureException(error, { tags: { area: "viva-start" } });
+    throw new ExpectedError(
+      "Η πληρωμή δεν ήταν δυνατό να ξεκινήσει. Δοκιμάστε ξανά σε λίγο.",
+    );
+  }
+
+  const { error: codeError } = await admin
+    .from("viva_payment_orders")
+    .update({ order_code: orderCode })
+    .eq("id", order.id);
+  if (codeError) throw codeError;
+
+  return checkoutUrl(orderCode);
 }
