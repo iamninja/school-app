@@ -1,4 +1,5 @@
 import "server-only";
+import { logVivaCall, type VivaLogContext, type VivaLogKind } from "./log";
 
 /**
  * Viva Wallet Smart Checkout transport. Server-only: it holds the OAuth
@@ -141,6 +142,18 @@ async function requestAccessToken(config: VivaConfig): Promise<string> {
     `${config.clientId}:${config.clientSecret}`,
   ).toString("base64");
 
+  // The token response is a secret: it is logged by status only, never its body.
+  const startedAt = Date.now();
+  const logToken = (success: boolean, httpStatus: number | null, error?: string) =>
+    logVivaCall({
+      kind: "token",
+      environment: config.environment,
+      httpStatus,
+      durationMs: Date.now() - startedAt,
+      success,
+      error,
+    });
+
   let response: Response;
   try {
     response = await fetch(`${HOSTS[config.environment].accounts}/connect/token`, {
@@ -154,19 +167,19 @@ async function requestAccessToken(config: VivaConfig): Promise<string> {
     });
   } catch (error: unknown) {
     // Never echo the error object: it can carry request headers.
-    throw new VivaError(
-      `Could not reach Viva (${config.environment}) for a token: ${
-        error instanceof Error ? error.message : "network error"
-      }`,
-    );
+    const message = `Could not reach Viva (${config.environment}) for a token: ${
+      error instanceof Error ? error.message : "network error"
+    }`;
+    await logToken(false, null, message);
+    throw new VivaError(message);
   }
 
   if (!response.ok) {
-    throw new VivaError(
-      `Viva refused the token request (HTTP ${response.status}) - check VIVA_CLIENT_ID and VIVA_CLIENT_SECRET`,
-      response.status,
-    );
+    const message = `Viva refused the token request (HTTP ${response.status}) - check VIVA_CLIENT_ID and VIVA_CLIENT_SECRET`;
+    await logToken(false, response.status, message);
+    throw new VivaError(message, response.status);
   }
+  await logToken(true, response.status);
 
   let body: { access_token?: unknown; expires_in?: unknown };
   try {
@@ -228,9 +241,33 @@ async function apiRequest(
   path: string,
   init: { method: "GET" | "POST"; json?: unknown },
   description: string,
+  log: {
+    kind: VivaLogKind;
+    context?: VivaLogContext;
+    /** False when the response carries a secret (the webhook key). */
+    logResponseBody?: boolean;
+  },
 ): Promise<string> {
   const config = getConfig();
   const token = await getAccessToken();
+  const startedAt = Date.now();
+  const writeLog = (
+    success: boolean,
+    httpStatus: number | null,
+    response: string | undefined,
+    error?: string,
+  ) =>
+    logVivaCall({
+      ...log.context,
+      kind: log.kind,
+      environment: config.environment,
+      httpStatus,
+      durationMs: Date.now() - startedAt,
+      success,
+      error,
+      requestBody: init.json,
+      response: log.logResponseBody === false ? undefined : response,
+    });
 
   let response: Response;
   try {
@@ -244,11 +281,11 @@ async function apiRequest(
       cache: "no-store",
     });
   } catch (error: unknown) {
-    throw new VivaError(
-      `Could not reach Viva (${config.environment}) to ${description}: ${
-        error instanceof Error ? error.message : "network error"
-      }`,
-    );
+    const message = `Could not reach Viva (${config.environment}) to ${description}: ${
+      error instanceof Error ? error.message : "network error"
+    }`;
+    await writeLog(false, null, undefined, message);
+    throw new VivaError(message);
   }
 
   const body = await response.text();
@@ -259,12 +296,12 @@ async function apiRequest(
   }
 
   if (!response.ok) {
-    throw new VivaError(
-      `Viva could not ${description} (HTTP ${response.status}): ${body.slice(0, 500)}`,
-      response.status,
-    );
+    const message = `Viva could not ${description} (HTTP ${response.status}): ${body.slice(0, 500)}`;
+    await writeLog(false, response.status, body, message);
+    throw new VivaError(message, response.status);
   }
 
+  await writeLog(true, response.status, body);
   return body;
 }
 
@@ -319,6 +356,7 @@ function checkTrns(name: string, value: string): void {
 /** Creates a Smart Checkout payment order and returns its order code as a string. */
 export async function createPaymentOrder(
   input: CreatePaymentOrderInput,
+  logContext: VivaLogContext = {},
 ): Promise<{ orderCode: string }> {
   const config = getConfig();
 
@@ -346,6 +384,7 @@ export async function createPaymentOrder(
       },
     },
     "create the payment order",
+    { kind: "create_order", context: logContext },
   );
 
   const orderCode = extractNumericField(raw, "orderCode");
@@ -387,6 +426,7 @@ export interface VivaTransaction {
  */
 export async function retrieveTransaction(
   transactionId: string,
+  logContext: VivaLogContext = {},
 ): Promise<VivaTransaction> {
   if (!UUID_PATTERN.test(transactionId)) {
     throw new VivaError("Invalid Viva transaction id");
@@ -396,6 +436,10 @@ export async function retrieveTransaction(
     `/checkout/v2/transactions/${transactionId}`,
     { method: "GET" },
     "retrieve the transaction",
+    {
+      kind: "retrieve_transaction",
+      context: { transactionId, ...logContext },
+    },
   );
 
   const body = parseJsonObject(raw, "the transaction lookup");
@@ -434,6 +478,8 @@ export async function getWebhookKey(): Promise<string> {
     "/acquiring/v1/webhooks/token",
     { method: "GET" },
     "generate the webhook key",
+    // The key is what proves our endpoint to Viva: status only, no body.
+    { kind: "webhook_key", logResponseBody: false },
   );
 
   const body = parseJsonObject(raw, "the webhook key request");

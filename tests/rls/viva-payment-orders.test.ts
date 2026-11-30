@@ -58,7 +58,8 @@ describe("RLS: Viva payment orders", () => {
       .from("viva_payment_orders")
       .insert({
         family_id: fixtures.familyA.id,
-        order_code: String(7000000000000000n + BigInt(Math.floor(Math.random() * 1e9))),
+        // 16 digits, like a real Viva order code (kept as text).
+        order_code: `70000${String(Math.floor(Math.random() * 1e11)).padStart(11, "0")}`,
         amount,
         kind: "balance",
         via: "portal",
@@ -226,6 +227,7 @@ describe("RLS: Viva payment orders", () => {
       const firstRow = first.data?.[0];
       expect(firstRow?.status).toBe("paid");
       expect(firstRow?.receipt_id).toBeTruthy();
+      expect(firstRow?.issued).toBe(true);
 
       const second = await admin.rpc("settle_viva_order", {
         p_order_code: order.order_code,
@@ -233,6 +235,8 @@ describe("RLS: Viva payment orders", () => {
         p_amount: 50,
       });
       expect(second.data?.[0]?.receipt_id).toBe(firstRow?.receipt_id);
+      // Only the first call issued it, so only it submits to myDATA.
+      expect(second.data?.[0]?.issued).toBe(false);
 
       const { data: receipts } = await admin
         .from("receipts")
@@ -309,6 +313,56 @@ describe("RLS: Viva payment orders", () => {
 
       // +240 of charges, -240 receipt credit.
       expect(await familyBalance()).toBeCloseTo(before, 2);
+    });
+  });
+
+  describe("viva_api_log", () => {
+    let orderLogId: string;
+    let unlinkedLogId: string;
+
+    beforeAll(async () => {
+      const order = await createOrder();
+      const { data, error } = await admin
+        .from("viva_api_log")
+        .insert([
+          {
+            order_id: order.id,
+            order_code: order.order_code,
+            kind: "create_order",
+            success: true,
+          },
+          { kind: "token", success: true },
+        ])
+        .select("id, order_id");
+      if (error || !data) throw new Error(`log insert: ${error?.message}`);
+      orderLogId = data.find((row) => row.order_id)!.id as string;
+      unlinkedLogId = data.find((row) => !row.order_id)!.id as string;
+    });
+
+    afterAll(async () => {
+      await admin.from("viva_api_log").delete().in("id", [orderLogId, unlinkedLogId]);
+    });
+
+    it("lets the owning teacher read an order's log rows", async () => {
+      const { data } = await teacherA.from("viva_api_log").select("id");
+      const ids = (data ?? []).map((row) => row.id);
+      expect(ids).toContain(orderLogId);
+      expect(ids).toContain(unlinkedLogId);
+    });
+
+    it("hides another teacher's order rows", async () => {
+      const { data } = await teacherB.from("viva_api_log").select("id");
+      expect((data ?? []).map((row) => row.id)).not.toContain(orderLogId);
+    });
+
+    it("gives parents nothing and lets no one but the server write", async () => {
+      const read = await parentA.from("viva_api_log").select("id");
+      expect(read.data ?? []).toHaveLength(0);
+
+      const write = await teacherA
+        .from("viva_api_log")
+        .insert({ kind: "token", success: true });
+      expect(write.error).not.toBeNull();
     });
   });
 });

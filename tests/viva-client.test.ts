@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/viva/log", () => ({ logVivaCall: vi.fn(async () => {}) }));
+
+import { logVivaCall } from "@/lib/viva/log";
 import {
   VivaError,
   checkoutUrl,
@@ -53,6 +56,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   for (const [key, value] of Object.entries(ENV)) vi.stubEnv(key, value);
   resetVivaTokenCache();
+  vi.mocked(logVivaCall).mockClear();
 });
 
 afterEach(() => {
@@ -416,5 +420,82 @@ describe("extractNumericField", () => {
   it("handles quoted values and returns null when absent", () => {
     expect(extractNumericField(`{"orderCode":"42"}`, "orderCode")).toBe("42");
     expect(extractNumericField(`{"other":1}`, "orderCode")).toBeNull();
+  });
+});
+
+describe("call log", () => {
+  function loggedEntries() {
+    return vi.mocked(logVivaCall).mock.calls.map(([entry]) => entry);
+  }
+
+  it("logs the token call by status only, never the token", async () => {
+    mockFetch(() => new Response(`{"orderCode": 1}`), () => tokenResponse("secret-token"));
+    await createPaymentOrder(
+      { amountCents: 100, customerTrns: "x", merchantTrns: "y" },
+      { orderId: "order-1" },
+    );
+
+    const token = loggedEntries().find((e) => e.kind === "token");
+    expect(token).toMatchObject({ kind: "token", success: true, httpStatus: 200 });
+    expect(token?.response).toBeUndefined();
+    expect(JSON.stringify(loggedEntries())).not.toContain("secret-token");
+    expect(JSON.stringify(loggedEntries())).not.toContain(ENV.VIVA_CLIENT_SECRET);
+  });
+
+  it("logs an order call with its request, response and order context", async () => {
+    mockFetch(() => new Response(`{"orderCode": ${BIG_ORDER_CODE}}`));
+    await createPaymentOrder(
+      { amountCents: 2500, customerTrns: "Δίδακτρα", merchantTrns: "order-1" },
+      { orderId: "order-1" },
+    );
+
+    const entry = loggedEntries().find((e) => e.kind === "create_order");
+    expect(entry).toMatchObject({
+      orderId: "order-1",
+      environment: "demo",
+      success: true,
+      httpStatus: 200,
+      response: `{"orderCode": ${BIG_ORDER_CODE}}`,
+    });
+    expect(entry?.requestBody).toMatchObject({ amount: 2500, sourceCode: "1234" });
+  });
+
+  it("logs a failed call with Viva's error body", async () => {
+    mockFetch(() => new Response('{"message":"bad source"}', { status: 400 }));
+    await expect(
+      createPaymentOrder({ amountCents: 100, customerTrns: "x", merchantTrns: "y" }),
+    ).rejects.toThrow(VivaError);
+
+    const entry = loggedEntries().find((e) => e.kind === "create_order");
+    expect(entry).toMatchObject({
+      success: false,
+      httpStatus: 400,
+      response: '{"message":"bad source"}',
+    });
+    expect(entry?.error).toMatch(/HTTP 400/);
+  });
+
+  it("logs a network failure", async () => {
+    mockFetch(() => {
+      throw new Error("ECONNRESET");
+    });
+    await expect(retrieveTransaction(TRANSACTION_ID)).rejects.toThrow(VivaError);
+
+    const entry = loggedEntries().find((e) => e.kind === "retrieve_transaction");
+    expect(entry).toMatchObject({
+      success: false,
+      httpStatus: null,
+      transactionId: TRANSACTION_ID,
+    });
+    expect(entry?.error).toMatch(/ECONNRESET/);
+  });
+
+  it("never logs the webhook verification key", async () => {
+    mockFetch(() => new Response(`{"key": "SECRET-KEY"}`));
+    await getWebhookKey();
+
+    const entry = loggedEntries().find((e) => e.kind === "webhook_key");
+    expect(entry).toMatchObject({ success: true, httpStatus: 200 });
+    expect(JSON.stringify(loggedEntries())).not.toContain("SECRET-KEY");
   });
 });

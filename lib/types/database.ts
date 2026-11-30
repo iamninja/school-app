@@ -1105,3 +1105,44 @@ export interface ChargeRun {
   skipped_reason: "not_a_billable_month" | "no_families_with_charges" | null;
   error: string | null;
 }
+
+/** A Viva online payment order, as the teacher's billing dialog shows it. */
+export interface VivaPaymentOrder {
+  id: string;
+  created_at: string;
+  paid_at: string | null;
+  amount: number;
+  kind: "balance" | "prepay" | "custom";
+  via: "portal" | "link";
+  environment: "demo" | "live";
+  status: "pending" | "paid" | "failed" | "expired" | "needs_review";
+  order_code: string | null;
+  viva_transaction_id: string | null;
+  last_error: string | null;
+  receipt_id: string | null;
+  /** e.g. "Α-42", when the order has a receipt. */
+  receiptLabel: string | null;
+}
+
+/** One row of the Viva troubleshooting log (public.viva_api_log). */
+export interface VivaApiLogEntry {
+  id: string;
+  created_at: string;
+  kind:
+    | "token"
+    | "create_order"
+    | "retrieve_transaction"
+    | "webhook_key"
+    | "webhook_received"
+    | "settle";
+  environment: "demo" | "live" | null;
+  order_code: string | null;
+  transaction_id: string | null;
+  http_status: number | null;
+  duration_ms: number | null;
+  success: boolean;
+  error: string | null;
+  request_body: unknown;
+  response_body: unknown;
+  response_text: string | null;
+}

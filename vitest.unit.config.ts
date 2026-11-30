@@ -45,6 +45,8 @@ export default defineConfig({
       "tests/proxy.test.ts",
       "tests/viva-client.test.ts",
       "tests/mydata-production-guard.test.ts",
+      "tests/viva-orders.test.ts",
+      "tests/viva-webhook-route.test.ts",
     ],
   },
   resolve: {

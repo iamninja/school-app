@@ -17,6 +17,8 @@ import type {
   FamilyBalanceSummary,
   FamilyBalanceTransaction,
   FamilyLedger,
+  VivaApiLogEntry,
+  VivaPaymentOrder,
 } from "@/lib/types/database";
 
 const TRANSACTION_COLUMNS =
@@ -513,4 +515,85 @@ export async function runMonthlyChargesAction(input?: {
     );
   }
   return result;
+}
+
+const VIVA_ORDER_COLUMNS =
+  "id, created_at, paid_at, amount, kind, via, environment, status, order_code, viva_transaction_id, last_error, receipt_id, receipt:receipts(series, receipt_number)";
+
+/**
+ * A family's Viva online payments, newest first. Read through the
+ * teacher's own session, so RLS limits it to their families.
+ */
+export async function listFamilyOnlinePaymentsAction(
+  familyId: string,
+): Promise<VivaPaymentOrder[]> {
+  const { supabase } = await requireTeacherSession();
+
+  const { data, error } = await supabase
+    .from("viva_payment_orders")
+    .select(VIVA_ORDER_COLUMNS)
+    .eq("family_id", familyId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw error;
+  }
+
+  return (data ?? []).map((row) => {
+    const { receipt, ...rest } = row as unknown as Omit<
+      VivaPaymentOrder,
+      "receiptLabel" | "amount"
+    > & {
+      amount: number | string;
+      receipt: { series: string; receipt_number: number } | null;
+    };
+    return {
+      ...rest,
+      amount: Number(rest.amount),
+      receiptLabel: receipt ? `${receipt.series}-${receipt.receipt_number}` : null,
+    };
+  });
+}
+
+/**
+ * Everything logged for one online payment: Viva API calls, webhooks and
+ * settle results, oldest first - the "Details" view in the billing dialog.
+ * Rows logged before the order had an id (webhooks) are matched by order
+ * code too.
+ */
+export async function getVivaOrderLogAction(
+  orderId: string,
+): Promise<VivaApiLogEntry[]> {
+  const { supabase } = await requireTeacherSession();
+
+  const { data: order, error: orderError } = await supabase
+    .from("viva_payment_orders")
+    .select("id, order_code")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (orderError) {
+    throw orderError;
+  }
+  if (!order) {
+    throw new ExpectedError("Payment not found");
+  }
+
+  let query = supabase
+    .from("viva_api_log")
+    .select(
+      "id, created_at, kind, environment, order_code, transaction_id, http_status, duration_ms, success, error, request_body, response_body, response_text",
+    )
+    .order("created_at", { ascending: true })
+    .limit(200);
+
+  query = order.order_code
+    ? query.or(`order_id.eq.${order.id},order_code.eq.${order.order_code}`)
+    : query.eq("order_id", order.id);
+
+  const { data, error } = await query;
+  if (error) {
+    throw error;
+  }
+  return (data ?? []) as VivaApiLogEntry[];
 }
