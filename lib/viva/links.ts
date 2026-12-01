@@ -1,5 +1,6 @@
 import "server-only";
 
+import { irisAfm } from "@/lib/iris";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 
 /**
@@ -55,14 +56,13 @@ export async function resolvePaymentLink(token: string): Promise<LinkFamily | nu
     admin.from("business_profile").select("business_name, afm").eq("id", 1).maybeSingle(),
   ]);
 
-  const afm = ((business?.afm as string | null | undefined) ?? "").trim();
   const primary = parents?.[0] as { name: string | null; email: string | null } | undefined;
 
   return {
     familyId,
     surname: (students?.[0]?.last_name as string | undefined) ?? null,
     businessName: (business?.business_name as string | undefined) ?? null,
-    businessAfm: /^\d{9}$/.test(afm) ? afm : null,
+    businessAfm: irisAfm(business?.afm as string | null | undefined),
     payer: { name: primary?.name ?? null, email: primary?.email ?? null },
   };
 }

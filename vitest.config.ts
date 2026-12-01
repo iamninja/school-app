@@ -69,6 +69,7 @@ export default defineConfig({
       "tests/parent-payment-actions.test.ts",
       "tests/viva-payment-links.test.ts",
       "tests/viva-payment-method.test.ts",
+      "tests/iris.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same
     // jsdom environment and module graph (React/Radix/KaTeX etc.) instead of

@@ -6,6 +6,7 @@ import { LinkPayButton } from "@/components/link-pay-button";
 import { PayResult } from "@/components/pay-result";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatEuro } from "@/lib/format-currency";
+import { irisReference } from "@/lib/iris";
 import { isVivaConfigured } from "@/lib/viva/client";
 import { resolvePaymentLink } from "@/lib/viva/links";
 import { buildPaymentOptions } from "@/lib/viva/orders";
@@ -89,7 +90,7 @@ export default async function PaymentLinkPage({
           {family.businessAfm ? (
             <IrisPayBox
               afm={family.businessAfm}
-              reference={family.surname ? `Οικογένεια ${family.surname}` : null}
+              reference={irisReference(family.surname)}
             />
           ) : null}
         </CardContent>
