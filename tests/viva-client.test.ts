@@ -9,6 +9,7 @@ import {
   createPaymentOrder,
   extractNumericField,
   getAccessToken,
+  getVivaPublicStatus,
   getWebhookKey,
   isVivaConfigured,
   resetVivaTokenCache,
@@ -85,6 +86,43 @@ describe("isVivaConfigured", () => {
 
     await expect(getAccessToken()).rejects.toThrow(/not configured/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("getVivaPublicStatus", () => {
+  it("never exposes a secret and masks the Merchant ID", () => {
+    vi.stubEnv("VIVA_MERCHANT_ID", "c1d2e3f4-aaaa-bbbb-cccc-1234567890ab");
+    const status = getVivaPublicStatus();
+    expect(status).toEqual({
+      configured: true,
+      environment: "demo",
+      merchantIdMasked: "••••••••90ab",
+      sourceCode: "1234",
+      missing: [],
+    });
+    const json = JSON.stringify(status);
+    for (const secret of ["api-key", "client-id", "client-secret", "c1d2e3f4"]) {
+      expect(json).not.toContain(secret);
+    }
+  });
+
+  it("lists missing variables by name", () => {
+    vi.stubEnv("VIVA_CLIENT_SECRET", "");
+    vi.stubEnv("VIVA_SOURCE_CODE", "");
+    const status = getVivaPublicStatus();
+    expect(status.configured).toBe(false);
+    expect(status.missing).toEqual(["VIVA_CLIENT_SECRET", "VIVA_SOURCE_CODE"]);
+  });
+
+  it("flags an invalid environment without dropping other missing names", () => {
+    vi.stubEnv("VIVA_ENVIRONMENT", "production");
+    vi.stubEnv("VIVA_API_KEY", "");
+    const status = getVivaPublicStatus();
+    expect(status.environment).toBeNull();
+    expect(status.missing).toEqual([
+      "VIVA_ENVIRONMENT (must be demo or live)",
+      "VIVA_API_KEY",
+    ]);
   });
 });
 

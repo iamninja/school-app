@@ -41,6 +41,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReceiptDocument } from "@/components/receipt-document";
+import { TeacherVivaStatus } from "@/components/teacher-viva-status";
 import type {
   BusinessProfile,
   IntegrationSettings,
@@ -535,6 +536,8 @@ export function TeacherBusinessSettings({
           </Card>
         );
       })}
+
+      <TeacherVivaStatus />
 
       <Card>
         <CardHeader>

@@ -52,6 +52,7 @@ export default defineConfig({
       "tests/viva-payment-links.test.ts",
       "tests/viva-payment-method.test.ts",
       "tests/iris.test.ts",
+      "tests/viva-status-actions.test.ts",
     ],
   },
   resolve: {

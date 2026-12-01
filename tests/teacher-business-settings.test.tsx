@@ -14,6 +14,11 @@ vi.mock("@/app/protected/teacher/business-settings-actions", () => ({
   checkMyDataMarkAction: vi.fn(),
 }));
 
+// The Viva status card loads its own data; covered in teacher-viva-status.test.tsx.
+vi.mock("@/components/teacher-viva-status", () => ({
+  TeacherVivaStatus: () => null,
+}));
+
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));

@@ -100,6 +100,45 @@ export function isVivaConfigured(): boolean {
   return readConfig() !== null;
 }
 
+const VIVA_ENV_VARS = [
+  "VIVA_ENVIRONMENT",
+  "VIVA_MERCHANT_ID",
+  "VIVA_API_KEY",
+  "VIVA_CLIENT_ID",
+  "VIVA_CLIENT_SECRET",
+  "VIVA_SOURCE_CODE",
+] as const;
+
+/** What the teacher's status card may see: never a secret. */
+export interface VivaPublicStatus {
+  configured: boolean;
+  environment: VivaEnvironment | null;
+  /** The Merchant ID with all but its last 4 characters hidden. */
+  merchantIdMasked: string | null;
+  sourceCode: string | null;
+  /** Names (not values) of VIVA_* variables that are missing or invalid. */
+  missing: string[];
+}
+
+export function getVivaPublicStatus(): VivaPublicStatus {
+  const missing: string[] = VIVA_ENV_VARS.filter((name) => !process.env[name]);
+  const environment = process.env.VIVA_ENVIRONMENT;
+  if (environment && environment !== "demo" && environment !== "live") {
+    missing.unshift("VIVA_ENVIRONMENT (must be demo or live)");
+  }
+  const config = readConfig();
+  const merchantId = process.env.VIVA_MERCHANT_ID ?? "";
+  return {
+    configured: config !== null,
+    environment: environment === "demo" || environment === "live" ? environment : null,
+    merchantIdMasked: merchantId
+      ? `${"•".repeat(Math.max(0, Math.min(merchantId.length - 4, 8)))}${merchantId.slice(-4)}`
+      : null,
+    sourceCode: process.env.VIVA_SOURCE_CODE || null,
+    missing,
+  };
+}
+
 function getConfig(): VivaConfig {
   const config = readConfig();
   if (!config) {

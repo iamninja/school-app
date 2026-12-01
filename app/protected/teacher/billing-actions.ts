@@ -1,10 +1,10 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { headers } from "next/headers";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { runAfterResponse } from "@/lib/push/hooks";
 import { isVivaConfigured } from "@/lib/viva/client";
+import { siteOrigin } from "@/lib/site-origin";
 import { notifyMonthlyCharges } from "@/lib/push/scheduled";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
@@ -604,20 +604,6 @@ export async function getVivaOrderLogAction(
 // ---------------------------------------------------------------------------
 // Shareable payment links
 // ---------------------------------------------------------------------------
-
-/** This site's origin, from the request, so links work on any deployment. */
-async function siteOrigin(): Promise<string> {
-  const requestHeaders = await headers();
-  const host =
-    requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "";
-  if (!host) {
-    throw new ExpectedError("Could not work out this site's address");
-  }
-  const proto =
-    requestHeaders.get("x-forwarded-proto") ??
-    (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ? "http" : "https");
-  return `${proto}://${host}`;
-}
 
 function paymentLinkUrl(origin: string, token: string): string {
   return `${origin}/pay/${token}`;
