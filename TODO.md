@@ -55,7 +55,7 @@ Last reviewed: 2026-08-14 (post 1-2 month gap re-orientation)
   - AADE circular Ε.2044/2024 (section 6, Q&A 12) says the same, and also exempts card payments made through a payment link. That covers both Modus flows: the portal payment and the teacher's link.
   - Receipts still go to myDATA with the right payment method code (7 card / 8 IRIS), which the app already does.
   - Viva's own Fiscalisation API (sending the Viva `transactionId` with the receipt) is optional, not required. Each order still stores `viva_transaction_id` in case that changes.
-  - Sources: Ε.2044/2024 and the consolidated Α.1155/2023 on taxheaven.gr. Worth a one-line confirmation with the accountant.
+  - Sources: Ε.2044/2024 and the consolidated Α.1155/2023 on taxheaven.gr. If in doubt, confirm with AADE (1521 / a myAADE enquiry).
 - [ ] Viva follow-ups:
   - refunds from the app (today: refund in the Viva dashboard and issue a credit note by hand);
   - expire stale `pending` orders (Viva sends no webhook when an order times out);
