@@ -31,7 +31,7 @@ import { createMockSupabaseClient } from "./support/mock-supabase";
 
 const TOKEN = "a".repeat(43);
 
-function useAdmin(link: unknown) {
+function useAdmin(link: unknown, afm: string | null = "123456789") {
   const client = createMockSupabaseClient({
     family_payment_links: { data: link, error: null },
     family_parents: {
@@ -39,7 +39,7 @@ function useAdmin(link: unknown) {
       error: null,
     },
     students: { data: [{ last_name: "Παπαδόπουλος" }], error: null },
-    business_profile: { data: { business_name: "Modus" }, error: null },
+    business_profile: { data: { business_name: "Modus", afm }, error: null },
   });
   vi.mocked(createServiceRoleClient).mockReturnValue(
     client as unknown as ReturnType<typeof createServiceRoleClient>,
@@ -80,8 +80,24 @@ describe("resolvePaymentLink", () => {
       familyId: "family-1",
       surname: "Παπαδόπουλος",
       businessName: "Modus",
+      businessAfm: "123456789",
       payer: { name: "Μαρία Παπαδοπούλου", email: "maria@example.test" },
     });
+  });
+});
+
+describe("resolvePaymentLink business ΑΦΜ (for direct IRIS)", () => {
+  it.each([[null], [""], ["12345"], ["12345678X"]])(
+    "hides a missing or malformed ΑΦΜ (%s)",
+    async (afm) => {
+      useAdmin({ family_id: "family-1" }, afm);
+      expect((await resolvePaymentLink(TOKEN))?.businessAfm).toBeNull();
+    },
+  );
+
+  it("trims a stored ΑΦΜ", async () => {
+    useAdmin({ family_id: "family-1" }, " 123456789 ");
+    expect((await resolvePaymentLink(TOKEN))?.businessAfm).toBe("123456789");
   });
 });
 

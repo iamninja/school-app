@@ -17,6 +17,8 @@ export interface LinkFamily {
   /** e.g. "Παπαδόπουλος", from the first active student; null if none. */
   surname: string | null;
   businessName: string | null;
+  /** The business ΑΦΜ, shown for direct IRIS payments; null unless it is 9 digits. */
+  businessAfm: string | null;
   payer: { name: string | null; email: string | null };
 }
 
@@ -50,15 +52,17 @@ export async function resolvePaymentLink(token: string): Promise<LinkFamily | nu
       .is("withdrawn_at", null)
       .order("created_at", { ascending: true })
       .limit(1),
-    admin.from("business_profile").select("business_name").eq("id", 1).maybeSingle(),
+    admin.from("business_profile").select("business_name, afm").eq("id", 1).maybeSingle(),
   ]);
 
+  const afm = ((business?.afm as string | null | undefined) ?? "").trim();
   const primary = parents?.[0] as { name: string | null; email: string | null } | undefined;
 
   return {
     familyId,
     surname: (students?.[0]?.last_name as string | undefined) ?? null,
     businessName: (business?.business_name as string | undefined) ?? null,
+    businessAfm: /^\d{9}$/.test(afm) ? afm : null,
     payer: { name: primary?.name ?? null, email: primary?.email ?? null },
   };
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { EuroIcon } from "lucide-react";
 
+import { IrisPayBox } from "@/components/iris-pay-box";
 import { LinkPayButton } from "@/components/link-pay-button";
 import { PayResult } from "@/components/pay-result";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +19,9 @@ export const metadata: Metadata = {
 /**
  * The teacher's shareable payment link: no login needed. It shows only the
  * business, the family's surname and what is owed - nothing else about the
- * family - and pays through the same dialog as the parent portal.
+ * family - and pays through the same dialog as the parent portal. When the
+ * business ΑΦΜ is set it also offers direct IRIS to that ΑΦΜ (logged and
+ * receipted by hand by the teacher).
  */
 export default async function PaymentLinkPage({
   params,
@@ -83,6 +86,12 @@ export default async function PaymentLinkPage({
             Η πληρωμή γίνεται με ασφάλεια στη σελίδα της Viva. Η απόδειξη
             εκδίδεται αυτόματα.
           </p>
+          {family.businessAfm ? (
+            <IrisPayBox
+              afm={family.businessAfm}
+              reference={family.surname ? `Οικογένεια ${family.surname}` : null}
+            />
+          ) : null}
         </CardContent>
       </Card>
     </main>
