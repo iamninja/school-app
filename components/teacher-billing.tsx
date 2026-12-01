@@ -18,6 +18,10 @@ import {
   runMonthlyChargesAction,
 } from "@/app/protected/teacher/billing-actions";
 import { Badge } from "@/components/ui/badge";
+import {
+  FamilyOnlinePayments,
+  FamilyPaymentLink,
+} from "@/components/teacher-online-payments";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -784,6 +788,10 @@ function FamilyBillingDetail({
           </form>
         )}
       </div>
+
+      <FamilyPaymentLink familyId={family.id} />
+
+      <FamilyOnlinePayments familyId={family.id} />
 
       <div>
         <p className="mb-2 text-sm font-medium">History</p>

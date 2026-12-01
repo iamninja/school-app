@@ -1,5 +1,6 @@
 import "server-only";
 
+import { ExpectedError } from "@/lib/expected-error";
 import { getDecryptedCredentialForEnvironment } from "@/lib/integrations/credentials";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 
@@ -23,10 +24,58 @@ const ENDPOINTS = {
   production: "https://mydatapi.aade.gr",
 } as const;
 
+/**
+ * Sandbox-only rule for every environment except the real production
+ * deployment. This is a hard rule in code, not a setting: even when
+ * integration_settings.active_environment says "production", a local dev
+ * server, a Vercel preview or a test run must never file a real document
+ * with AADE. Only a build that is BOTH a production Node build AND
+ * deployed by Vercel as the production environment may reach
+ * mydatapi.aade.gr.
+ */
+export function isMyDataProductionAllowed(): boolean {
+  return (
+    process.env.VERCEL_ENV === "production" &&
+    process.env.NODE_ENV === "production"
+  );
+}
+
+export const MYDATA_PRODUCTION_DISABLED_MESSAGE =
+  "myDATA production is disabled in this environment - only the myDATA sandbox can be used outside the live site.";
+
+/** Throws unless this deployment may reach myDATA production. */
+export function assertMyDataProductionAllowed(): void {
+  if (!isMyDataProductionAllowed()) {
+    throw new ExpectedError(MYDATA_PRODUCTION_DISABLED_MESSAGE);
+  }
+}
+
+/**
+ * The stricter check for receipts created by an online (Viva) payment:
+ * on top of assertMyDataProductionAllowed, Viva itself must be live. A
+ * demo-mode payment is not real money, so its receipt must never be filed
+ * as a real document, even from the production deployment.
+ */
+export function assertOnlinePaymentMyDataProductionAllowed(): void {
+  assertMyDataProductionAllowed();
+  if (process.env.VIVA_ENVIRONMENT !== "live") {
+    throw new ExpectedError(
+      "myDATA production is disabled for online payments while Viva Wallet is not in live mode.",
+    );
+  }
+}
+
+/**
+ * The ONLY way to build a myDATA URL. Every request that would reach the
+ * production host goes through assertMyDataProductionAllowed() here, so
+ * no call site can forget it.
+ */
 function baseUrl(environment: "sandbox" | "production"): string {
-  return environment === "production"
-    ? `${ENDPOINTS.production}/myDATA`
-    : ENDPOINTS.sandbox;
+  if (environment === "production") {
+    assertMyDataProductionAllowed();
+    return `${ENDPOINTS.production}/myDATA`;
+  }
+  return ENDPOINTS.sandbox;
 }
 
 const PROVIDER = "aade_mydata";
@@ -185,9 +234,30 @@ export async function getActiveMyDataEnvironment(): Promise<
  * receipt built its URL for production but very likely shipped with
  * sandbox credentials from exactly this race, filing it under sandbox
  * with no error, invisible in the production ledger).
+ *
+ * Callers that already read the environment (submitReceiptToMyData, which
+ * also records it on the receipt and the log) pass it in, so the same
+ * value is used for the URL, the credentials AND what gets recorded. Only
+ * when it is omitted is active_environment read here, once.
+ *
+ * Throws ExpectedError (before decrypting anything) when the environment
+ * is production and this deployment may not reach myDATA production.
  */
-export async function sendInvoiceXml(xml: string): Promise<MyDataResult> {
-  const environment = await getActiveMyDataEnvironment();
+export async function sendInvoiceXml(
+  xml: string,
+  environment?: "sandbox" | "production",
+): Promise<MyDataResult> {
+  const resolvedEnvironment =
+    environment ?? (await getActiveMyDataEnvironment());
+  return sendInvoiceXmlTo(xml, resolvedEnvironment);
+}
+
+async function sendInvoiceXmlTo(
+  xml: string,
+  environment: "sandbox" | "production",
+): Promise<MyDataResult> {
+  // Before the credentials are even decrypted: the production guard.
+  const url = `${baseUrl(environment)}/SendInvoices`;
 
   const [userId, subscriptionKey] = await Promise.all([
     getDecryptedCredentialForEnvironment(PROVIDER, "user_id", environment),
@@ -200,7 +270,7 @@ export async function sendInvoiceXml(xml: string): Promise<MyDataResult> {
 
   let response: Response;
   try {
-    response = await fetch(`${baseUrl(environment)}/SendInvoices`, {
+    response = await fetch(url, {
       method: "POST",
       headers: {
         "aade-user-id": userId,
@@ -329,6 +399,7 @@ export async function requestDocs(params: {
   environment: "sandbox" | "production";
 }): Promise<RequestDocsResult> {
   const { mark, dateFrom, dateTo, environment } = params;
+  const base = baseUrl(environment);
 
   const [userId, subscriptionKey] = await Promise.all([
     getDecryptedCredentialForEnvironment(PROVIDER, "user_id", environment),
@@ -345,7 +416,7 @@ export async function requestDocs(params: {
 
   let response: Response;
   try {
-    response = await fetch(`${baseUrl(environment)}/RequestDocs?${query.toString()}`, {
+    response = await fetch(`${base}/RequestDocs?${query.toString()}`, {
       method: "GET",
       headers: {
         "aade-user-id": userId,
@@ -411,6 +482,8 @@ export async function verifyReceiptMark(
   mark: string,
   environment: "sandbox" | "production",
 ): Promise<MyDataResult & { verification?: MyDataVerification }> {
+  const base = baseUrl(environment);
+
   const [userId, subscriptionKey] = await Promise.all([
     getDecryptedCredentialForEnvironment(PROVIDER, "user_id", environment),
     getDecryptedCredentialForEnvironment(
@@ -421,7 +494,7 @@ export async function verifyReceiptMark(
   ]);
 
   const from = (BigInt(mark) - BigInt(1)).toString();
-  const url = `${baseUrl(environment)}/RequestTransmittedDocs?mark=${from}&maxMark=${mark}`;
+  const url = `${base}/RequestTransmittedDocs?mark=${from}&maxMark=${mark}`;
 
   let response: Response;
   try {

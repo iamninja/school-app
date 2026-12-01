@@ -2,6 +2,19 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
+  // Next.js logs every Server Function call WITH its arguments in `next dev`,
+  // which printed secrets typed into the Business tab (myDATA keys) into the
+  // terminal. Arguments here can be credentials, so never log them.
+  logging: {
+    serverFunctions: false,
+  },
+  // Dev only: lvh.me and localtest.me always resolve to 127.0.0.1. Viva's
+  // demo will not accept "localhost" (or a port) as a payment source
+  // domain, so the local payment source points at one of these with the
+  // dev server on port 80 ("school-app-dev-port80" in .claude/launch.json).
+  // *.trycloudflare.com: a Cloudflare quick tunnel (`cloudflared tunnel
+  // --url http://localhost:80`) to test from a phone and receive webhooks.
+  allowedDevOrigins: ["lvh.me", "localtest.me", "*.trycloudflare.com"],
   async headers() {
     return [
       {

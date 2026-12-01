@@ -1,7 +1,10 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { runAfterResponse } from "@/lib/push/hooks";
+import { isVivaConfigured } from "@/lib/viva/client";
+import { siteOrigin } from "@/lib/site-origin";
 import { notifyMonthlyCharges } from "@/lib/push/scheduled";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
@@ -17,6 +20,8 @@ import type {
   FamilyBalanceSummary,
   FamilyBalanceTransaction,
   FamilyLedger,
+  VivaApiLogEntry,
+  VivaPaymentOrder,
 } from "@/lib/types/database";
 
 const TRANSACTION_COLUMNS =
@@ -513,4 +518,160 @@ export async function runMonthlyChargesAction(input?: {
     );
   }
   return result;
+}
+
+const VIVA_ORDER_COLUMNS =
+  "id, created_at, paid_at, amount, kind, via, environment, status, order_code, viva_transaction_id, last_error, receipt_id, receipt:receipts(series, receipt_number)";
+
+/**
+ * A family's Viva online payments, newest first. Read through the
+ * teacher's own session, so RLS limits it to their families.
+ */
+export async function listFamilyOnlinePaymentsAction(
+  familyId: string,
+): Promise<VivaPaymentOrder[]> {
+  const { supabase } = await requireTeacherSession();
+
+  const { data, error } = await supabase
+    .from("viva_payment_orders")
+    .select(VIVA_ORDER_COLUMNS)
+    .eq("family_id", familyId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw error;
+  }
+
+  return (data ?? []).map((row) => {
+    const { receipt, ...rest } = row as unknown as Omit<
+      VivaPaymentOrder,
+      "receiptLabel" | "amount"
+    > & {
+      amount: number | string;
+      receipt: { series: string; receipt_number: number } | null;
+    };
+    return {
+      ...rest,
+      amount: Number(rest.amount),
+      receiptLabel: receipt ? `${receipt.series}-${receipt.receipt_number}` : null,
+    };
+  });
+}
+
+/**
+ * Everything logged for one online payment: Viva API calls, webhooks and
+ * settle results, oldest first - the "Details" view in the billing dialog.
+ * Rows logged before the order had an id (webhooks) are matched by order
+ * code too.
+ */
+export async function getVivaOrderLogAction(
+  orderId: string,
+): Promise<VivaApiLogEntry[]> {
+  const { supabase } = await requireTeacherSession();
+
+  const { data: order, error: orderError } = await supabase
+    .from("viva_payment_orders")
+    .select("id, order_code")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (orderError) {
+    throw orderError;
+  }
+  if (!order) {
+    throw new ExpectedError("Payment not found");
+  }
+
+  let query = supabase
+    .from("viva_api_log")
+    .select(
+      "id, created_at, kind, environment, order_code, transaction_id, http_status, duration_ms, success, error, request_body, response_body, response_text",
+    )
+    .order("created_at", { ascending: true })
+    .limit(200);
+
+  query = order.order_code
+    ? query.or(`order_id.eq.${order.id},order_code.eq.${order.order_code}`)
+    : query.eq("order_id", order.id);
+
+  const { data, error } = await query;
+  if (error) {
+    throw error;
+  }
+  return (data ?? []) as VivaApiLogEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Shareable payment links
+// ---------------------------------------------------------------------------
+
+function paymentLinkUrl(origin: string, token: string): string {
+  return `${origin}/pay/${token}`;
+}
+
+/**
+ * Whether online payments are on here (the link row is hidden otherwise)
+ * and the family's current payment link, or null if none was created.
+ */
+export async function getFamilyPaymentLinkAction(
+  familyId: string,
+): Promise<{ enabled: boolean; url: string | null }> {
+  const { supabase } = await requireTeacherSession();
+
+  if (!isVivaConfigured()) {
+    return { enabled: false, url: null };
+  }
+
+  const { data, error } = await supabase
+    .from("family_payment_links")
+    .select("token")
+    .eq("family_id", familyId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+  return {
+    enabled: true,
+    url: data ? paymentLinkUrl(await siteOrigin(), data.token as string) : null,
+  };
+}
+
+/**
+ * Creates the family's payment link, or replaces it with a new one - which
+ * revokes the old link immediately. Anyone with the link can see what the
+ * family owes and pay it, so it is long and random.
+ */
+export async function createFamilyPaymentLinkAction(familyId: string): Promise<string> {
+  const { supabase } = await requireTeacherSession();
+
+  if (!isVivaConfigured()) {
+    throw new ExpectedError("Online payments are not set up on this site");
+  }
+
+  const token = randomBytes(32).toString("base64url");
+  // RLS ("Teachers manage own family payment links") refuses another
+  // teacher's family, so no separate ownership check is needed.
+  const { error } = await supabase
+    .from("family_payment_links")
+    .upsert({ family_id: familyId, token, created_at: new Date().toISOString() });
+
+  if (error) {
+    throw error;
+  }
+  return paymentLinkUrl(await siteOrigin(), token);
+}
+
+/** Revokes the family's payment link; the old URL stops working. */
+export async function deleteFamilyPaymentLinkAction(familyId: string): Promise<void> {
+  const { supabase } = await requireTeacherSession();
+
+  const { error } = await supabase
+    .from("family_payment_links")
+    .delete()
+    .eq("family_id", familyId);
+
+  if (error) {
+    throw error;
+  }
 }

@@ -53,7 +53,13 @@ export async function updateSession(request: NextRequest) {
     !request.nextUrl.pathname.startsWith("/auth") &&
     !request.nextUrl.pathname.startsWith("/demo") &&
     !request.nextUrl.pathname.startsWith("/practice") &&
-    !request.nextUrl.pathname.startsWith("/api/cron")
+    !request.nextUrl.pathname.startsWith("/api/cron") &&
+    // Viva Wallet: the webhook is called by Viva's servers (no session; it
+    // re-checks every payment with Viva's API), and /pay is where Viva sends
+    // the customer back, or where a family opens the teacher's payment link
+    // - neither may require a login.
+    !request.nextUrl.pathname.startsWith("/api/viva/") &&
+    !request.nextUrl.pathname.startsWith("/pay/")
   ) {
     // no user - each role has its own login page, so send unauthenticated
     // visitors to the home page to pick one rather than guessing which

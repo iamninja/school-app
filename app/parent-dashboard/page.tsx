@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ParentDashboard } from "@/components/parent-dashboard";
 import { getParentDashboardDataAction } from "@/app/auth/parent/actions";
+import { isVivaConfigured } from "@/lib/viva/client";
 
 export default async function ParentDashboardPage() {
   const supabase = await createClient();
@@ -50,6 +51,7 @@ export default async function ParentDashboardPage() {
   return (
     <div className="min-h-screen bg-background">
       <ParentDashboard
+        canPayOnline={isVivaConfigured()}
         parent={result.data.parent}
         allParents={result.data.allParents}
         kids={result.data.kids}

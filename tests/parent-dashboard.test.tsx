@@ -553,6 +553,39 @@ describe("ParentDashboard", () => {
     expect(screen.queryByText("John's Quiz")).not.toBeInTheDocument();
   });
 
+  it("offers direct IRIS to the business ΑΦΜ with the family surname as description", () => {
+    render(
+      <ParentDashboard
+        {...baseProps}
+        business={{ afm: "123456789" } as ParentDashboardData["business"]}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Ή πληρωμή με IRIS" })).toBeInTheDocument();
+    expect(screen.getByText("123456789")).toBeInTheDocument();
+    expect(screen.getByText("Οικογένεια Smith")).toBeInTheDocument();
+  });
+
+  it("hides the IRIS box without a valid ΑΦΜ or in demo mode", () => {
+    const { unmount } = render(
+      <ParentDashboard
+        {...baseProps}
+        business={{ afm: "12345" } as ParentDashboardData["business"]}
+      />,
+    );
+    expect(screen.queryByText("Ή πληρωμή με IRIS")).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <ParentDashboard
+        {...baseProps}
+        demoMode
+        business={{ afm: "123456789" } as ParentDashboardData["business"]}
+      />,
+    );
+    expect(screen.queryByText("Ή πληρωμή με IRIS")).not.toBeInTheDocument();
+  });
+
   it("blends a not-counted receipt into the payment history without affecting the balance", () => {
     render(
       <ParentDashboard

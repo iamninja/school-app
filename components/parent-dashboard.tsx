@@ -34,6 +34,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MathText } from "@/components/math-text";
 import { PortalClassFilesCard, PortalHomeworkFiles } from "@/components/portal-class-files";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
+import { IrisPayBox } from "@/components/iris-pay-box";
+import { PayOnlineDialog } from "@/components/pay-online-dialog";
+import { irisAfm, irisReference } from "@/lib/iris";
+import {
+  getParentPaymentOptionsAction,
+  startParentPaymentAction,
+} from "@/app/auth/parent/payment-actions";
 import { ParentPracticeCard } from "@/components/practice/parent-practice-card";
 import { PortalUpcomingCard } from "@/components/portal-upcoming-card";
 import { ReceiptDocument } from "@/components/receipt-document";
@@ -60,6 +67,8 @@ import { fromIsoDate } from "@/lib/calendar-projection";
 import { lessonTimeLabel, slotWindow } from "@/lib/schedule-grid";
 
 type ParentDashboardProps = {
+  /** Shows "Πληρωμή online" - only when Viva is configured on the server. */
+  canPayOnline?: boolean;
   parent: {
     id: string;
     name: string | null;
@@ -790,6 +799,11 @@ export function ParentDashboard(props: ParentDashboardProps) {
     (p) => p.email !== props.parent.email,
   );
   const parentFirstName = props.parent.name?.trim().split(/\s+/)[0] ?? null;
+  // Direct IRIS to the business ΑΦΜ - needs no Viva, only a valid ΑΦΜ.
+  const businessIrisAfm = irisAfm(props.business?.afm);
+  const irisSurname = (
+    props.kids.find((kid) => !kid.student.withdrawnAt) ?? props.kids[0]
+  )?.student.lastName;
 
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [viewingReceipt, setViewingReceipt] = React.useState<Receipt | null>(
@@ -915,6 +929,18 @@ export function ParentDashboard(props: ParentDashboardProps) {
                     ` · ${formatEuro(props.balance.monthlyAmount)}/μήνα`}
                 </p>
               </div>
+              {props.canPayOnline && !props.demoMode && (
+                <PayOnlineDialog
+                  loadOptions={getParentPaymentOptionsAction}
+                  startPayment={startParentPaymentAction}
+                />
+              )}
+              {!props.demoMode && businessIrisAfm && (
+                <IrisPayBox
+                  afm={businessIrisAfm}
+                  reference={irisReference(irisSurname)}
+                />
+              )}
               {historyEntries.length > 0 && (
                 <div className="space-y-2 border-t border-border/70 pt-3">
                   {historyEntries
