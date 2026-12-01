@@ -46,9 +46,10 @@ Last reviewed: 2026-08-14 (post 1-2 month gap re-orientation)
   - Every Viva call, webhook and settle result is in `viva_api_log`; teachers see it under Online payments → Details in the family billing dialog.
   - Viva payment source settings: Success URL `/pay/return`, Failure URL `/pay/failed`. A local-dev source uses protocol `http` and domain `localhost:3000`.
 - [ ] Viva go-live, once the merchant account is verified:
-  - push both Viva migrations to production;
-  - set the live `VIVA_*` vars in Vercel production only;
-  - on the live account, create the payment source (Success/Failure URLs as above, on the production domain) and register `/api/viva/webhook` for events 1796, 1798 and 4865 (Settings → API Access → Webhooks);
+  - push the three Viva migrations to production (`viva-online-payments`, `viva-api-log`, `viva-settle-payment-method`);
+  - set the live `VIVA_*` vars in Vercel production only (`VIVA_ENVIRONMENT=live`), then redeploy;
+  - on the live account, create the payment source (Success/Failure URLs as above, on the production domain) and register `/api/viva/webhook` for events 1796, 1798 and 4865 (Settings → API Access → Webhooks). IRIS payments settle only through the webhook;
+  - check Business → Online payments (Viva): Live, Test connection OK;
   - test one small real payment and refund it in the Viva dashboard.
 - [x] Check whether online receipts sent to myDATA need the payment provider's transaction/signature fields (`tid`, `ProvidersSignature`) in `paymentMethodDetails`. — Checked 2026-12-01: **no.**
   - The POS-linking rules of Α.1155/2023 don't cover distance sales. Article 2(5) of the consolidated text (including Α.1160/2025) excludes e-commerce paid by card-not-present (e-POS) or by instant-payment credit transfer (online IRIS).
