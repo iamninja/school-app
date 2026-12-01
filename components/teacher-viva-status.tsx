@@ -147,7 +147,7 @@ export function TeacherVivaStatus() {
             <div className="space-y-1">
               <p className="text-muted-foreground">
                 Webhook URL (Viva → Settings → API Access → Webhooks; events
-                Transaction Payment Created, Transaction Failed, Order Cancelled):
+                Transaction Payment Created and Transaction Failed):
               </p>
               <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
                 <code className="min-w-0 flex-1 truncate text-xs">{status.webhookUrl}</code>
