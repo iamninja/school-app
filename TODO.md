@@ -60,6 +60,13 @@ Last reviewed: 2026-08-14 (post 1-2 month gap re-orientation)
   - refunds from the app (today: refund in the Viva dashboard and issue a credit note by hand);
   - expire stale `pending` orders (Viva sends no webhook when an order times out or is abandoned);
   - optionally accept webhooks only from Viva's published IP ranges.
+- [x] Customer address on every receipt (ΠΟΛ.1002/2014 par. 2: receipts issued without a cash register must show the customer's full name and address). — Done 2026-12-03.
+  - One household address per family (`families.address`, migration `20261203122323`), set in the student form.
+  - The manual receipt form requires a name and an address, pre-fills the family's address, and offers to save a typed address to a family that has none.
+  - Online payments ask the parent for whatever the family's file lacks (address, name), save it to the family (never overwriting an existing one), and snapshot it on the order; `settle_viva_order` copies it onto the receipt.
+  - The billing tab marks families with no address.
+  - Not sent to myDATA: a retail receipt (11.2) has no counterpart in the XML.
+- [ ] Receipts issued before 2026-12-03 have no stored address. `lib/receipts.ts` shows the family's *current* address on them at view time (display only, rows untouched), so if a family moves, their old receipts show the new address. Once every family has an address, consider freezing it onto those receipts with a one-off update (`recipient_address = families.address where recipient_address is null`).
 - [ ] Piraeus Bank reconciliation.
 - [x] Let students retake a quiz, up to a configurable (or unlimited) number of tries, per assignment. — Done 2026-08-28. Resolved the design questions: try limit lives on `quiz_assignments.max_attempts` (per-assignment, mirroring shuffle_questions — nullable, null = unlimited, default 1 = today's old behavior for every pre-existing/new assignment unless a teacher raises it), and a locked-for-editing quiz still allows changing it (same "always editable, never locked" precedent as title/description/time_limit_minutes).
   New migration `20260828130000_quiz-retakes.sql`: `quiz_assignments.max_attempts`, plus `quiz_attempt_bests`/`quiz_attempt_best_answers` (new tables) and a `SECURITY DEFINER` `quiz_max_attempts_for_student(quiz_id_param)` RPC (mirrors `is_quiz_shuffled_for_student`'s join shape; the most generous limit wins — unlimited beats any finite number — across every class a quiz is assigned to for that student).
