@@ -6,7 +6,12 @@ import { ExpectedError } from "@/lib/expected-error";
 import { isVivaConfigured } from "@/lib/viva/client";
 import { resolvePaymentLink } from "@/lib/viva/links";
 import { buildPaymentOptions, startPayment } from "@/lib/viva/orders";
-import type { PaymentChoice, PaymentOptions } from "@/lib/viva/payment-options";
+import {
+  sanitizeDetails,
+  type PayerDetails,
+  type PaymentChoice,
+  type PaymentOptions,
+} from "@/lib/viva/payment-options";
 import type { ActionResult } from "@/lib/types/database";
 
 /**
@@ -33,7 +38,10 @@ export async function getLinkPaymentOptionsAction(
   try {
     const family = await resolvePaymentLink(String(token));
     if (!family) return { success: false, error: INVALID_LINK };
-    return { success: true, data: await buildPaymentOptions(family.familyId) };
+    return {
+      success: true,
+      data: await buildPaymentOptions(family.familyId, { name: family.payer.name }),
+    };
   } catch (error: unknown) {
     return toError(error, "Δεν ήταν δυνατή η φόρτωση των επιλογών πληρωμής");
   }
@@ -42,6 +50,7 @@ export async function getLinkPaymentOptionsAction(
 export async function startLinkPaymentAction(
   token: string,
   choice: PaymentChoice,
+  details?: PayerDetails,
 ): Promise<ActionResult<{ url: string }>> {
   if (!isVivaConfigured()) return { success: false, error: UNAVAILABLE };
   try {
@@ -53,6 +62,7 @@ export async function startLinkPaymentAction(
       via: "link",
       createdBy: null,
       payer: family.payer,
+      details: sanitizeDetails(details),
     });
     return { success: true, data: { url } };
   } catch (error: unknown) {

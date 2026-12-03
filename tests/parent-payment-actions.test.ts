@@ -40,7 +40,7 @@ describe("parent payment actions", () => {
     asParent(PARENT);
     const result = await getParentPaymentOptionsAction();
     expect(result).toEqual({ success: true, data: { balanceDue: 10 } });
-    expect(buildPaymentOptions).toHaveBeenCalledWith("family-1");
+    expect(buildPaymentOptions).toHaveBeenCalledWith("family-1", expect.anything());
   });
 
   it("starts a portal payment for the parent's family with only the chosen option", async () => {
@@ -57,6 +57,19 @@ describe("parent payment actions", () => {
       createdBy: "user-1",
       payer: { name: "Μαρία", email: "maria@example.test" },
     });
+  });
+
+  it("passes on the name/address the parent typed, keeping only strings", async () => {
+    asParent(PARENT);
+    await startParentPaymentAction({ kind: "balance" }, {
+      address: "Ερμού 1, 10563 Αθήνα",
+      name: 42 as unknown as string,
+    });
+    expect(startPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: { address: "Ερμού 1, 10563 Αθήνα", name: undefined },
+      }),
+    );
   });
 
   it("refuses without a login or a parent record", async () => {

@@ -34,6 +34,8 @@ const OPTIONS: PaymentOptions = {
   prepay: buildPrepayChoices(120, 100, ["2027-10-01", "2027-11-01", "2027-12-01"]),
   customMin: 1,
   customMax: 2000,
+  needsAddress: false,
+  needsName: false,
 };
 
 /** A mock whose rpc answers per function name. */
@@ -43,9 +45,12 @@ function useDb(opts: {
   monthly?: number;
   periods?: string[];
   insertedId?: string;
+  /** The family's address on file; null = none yet. */
+  address?: string | null;
 }) {
+  const address = opts.address === undefined ? "Ερμού 1, 10563 Αθήνα" : opts.address;
   const client = createMockSupabaseClient({
-    families: { data: { balance: opts.balance }, error: null },
+    families: { data: { balance: opts.balance, address }, error: null },
     viva_payment_orders: { data: { id: opts.insertedId ?? "order-1" }, error: null },
   });
   client.rpc = vi.fn(async (name: string) => {
@@ -117,7 +122,30 @@ describe("buildPaymentOptions", () => {
     expect(options.prepay).toEqual([]);
     expect(db.rpc).not.toHaveBeenCalledWith("preview_family_prepayment", expect.anything());
   });
+
+  it("asks for an address when the family has none, and for a name when the payer has none", async () => {
+    useDb({ balance: 10, remaining: 0, address: null });
+    expect(await buildPaymentOptions("family-1", { name: "Μαρία" })).toMatchObject({
+      needsAddress: true,
+      needsName: false,
+    });
+
+    useDb({ balance: 10, remaining: 0 });
+    expect(await buildPaymentOptions("family-1", { name: "  " })).toMatchObject({
+      needsAddress: false,
+      needsName: true,
+    });
+  });
 });
+
+/** Every chain the mock handed out for a table, to inspect what was called. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- mock chain proxy
+function chainsFor(db: ReturnType<typeof useDb>, table: string): any[] {
+  return db.from.mock.calls
+    .map((call, index) => [call[0], db.from.mock.results[index]?.value] as const)
+    .filter(([name]) => name === table)
+    .map(([, chain]) => chain);
+}
 
 describe("planOrder", () => {
   it("pays exactly the balance", () => {
@@ -185,6 +213,56 @@ describe("startPayment", () => {
     vi.mocked(createPaymentOrder).mockRejectedValueOnce(new Error("HTTP 400 bad source"));
 
     await expect(startPayment(input)).rejects.toThrow(/δεν ήταν δυνατό να ξεκινήσει/);
+  });
+
+  it("snapshots the family's name and address on the order", async () => {
+    const db = useDb({ balance: 20, remaining: 0 });
+
+    await startPayment(input);
+
+    const insert = chainsFor(db, "viva_payment_orders").find((c) => c.insert.mock.calls.length);
+    expect(insert.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipient_name: "Μαρία Παπαδοπούλου",
+        recipient_address: "Ερμού 1, 10563 Αθήνα",
+      }),
+    );
+    // An address already on file is never rewritten.
+    expect(chainsFor(db, "families").some((c) => c.update.mock.calls.length)).toBe(false);
+  });
+
+  it("refuses to start without an address when the family has none", async () => {
+    useDb({ balance: 20, remaining: 0, address: null });
+
+    await expect(startPayment(input)).rejects.toThrow(/διεύθυνση/);
+    expect(createPaymentOrder).not.toHaveBeenCalled();
+  });
+
+  it("saves a typed address to a family that has none, without overwriting", async () => {
+    const db = useDb({ balance: 20, remaining: 0, address: null });
+
+    await startPayment({ ...input, details: { address: "  Ερμού   5, 10563 Αθήνα " } });
+
+    const update = chainsFor(db, "families").find((c) => c.update.mock.calls.length);
+    expect(update.update).toHaveBeenCalledWith({ address: "Ερμού 5, 10563 Αθήνα" });
+    expect(update.is).toHaveBeenCalledWith("address", null);
+    const insert = chainsFor(db, "viva_payment_orders").find((c) => c.insert.mock.calls.length);
+    expect(insert.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ recipient_address: "Ερμού 5, 10563 Αθήνα" }),
+    );
+  });
+
+  it("uses a typed name when no payer name is on file, and refuses with neither", async () => {
+    const db = useDb({ balance: 20, remaining: 0 });
+    const noName = { ...input, payer: { name: null, email: null } };
+
+    await expect(startPayment(noName)).rejects.toThrow(/ονοματεπώνυμο/);
+
+    await startPayment({ ...noName, details: { name: "Γιώργος Παπαδόπουλος" } });
+    const insert = chainsFor(db, "viva_payment_orders").find((c) => c.insert.mock.calls.length);
+    expect(insert.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ recipient_name: "Γιώργος Παπαδόπουλος" }),
+    );
   });
 
   it("refuses when Viva is not configured", async () => {

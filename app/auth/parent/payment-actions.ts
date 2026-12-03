@@ -6,7 +6,12 @@ import { ExpectedError } from "@/lib/expected-error";
 import { createClient } from "@/lib/supabase/server";
 import { isVivaConfigured } from "@/lib/viva/client";
 import { buildPaymentOptions, startPayment } from "@/lib/viva/orders";
-import type { PaymentChoice, PaymentOptions } from "@/lib/viva/payment-options";
+import {
+  sanitizeDetails,
+  type PayerDetails,
+  type PaymentChoice,
+  type PaymentOptions,
+} from "@/lib/viva/payment-options";
 import type { ActionResult } from "@/lib/types/database";
 
 /**
@@ -63,7 +68,10 @@ export async function getParentPaymentOptionsAction(): Promise<
     return { success: false, error: "Δεν βρέθηκε λογαριασμός γονέα" };
   }
   try {
-    return { success: true, data: await buildPaymentOptions(parent.familyId) };
+    return {
+      success: true,
+      data: await buildPaymentOptions(parent.familyId, { name: parent.name }),
+    };
   } catch (error: unknown) {
     return toError(error, "Δεν ήταν δυνατή η φόρτωση των επιλογών πληρωμής");
   }
@@ -71,6 +79,7 @@ export async function getParentPaymentOptionsAction(): Promise<
 
 export async function startParentPaymentAction(
   choice: PaymentChoice,
+  details?: PayerDetails,
 ): Promise<ActionResult<{ url: string }>> {
   if (!isVivaConfigured()) {
     return { success: false, error: UNAVAILABLE };
@@ -86,6 +95,7 @@ export async function startParentPaymentAction(
       via: "portal",
       createdBy: parent.userId,
       payer: { name: parent.name, email: parent.email },
+      details: sanitizeDetails(details),
     });
     return { success: true, data: { url } };
   } catch (error: unknown) {
