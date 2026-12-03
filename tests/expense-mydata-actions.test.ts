@@ -230,9 +230,9 @@ describe("recurring expense actions", () => {
     } as never);
     const result = await importExpensesFromMyDataAction();
     expect(result.imported).toBe(1);
-    const inserts = client.from.mock.results
-      .map((r: { value: { insert: { mock: { calls: unknown[][] } } } }) => r.value.insert.mock.calls)
-      .flat();
+    const inserts = client.from.mock.results.flatMap(
+      (r) => (r.value as { insert: { mock: { calls: unknown[][] } } }).insert.mock.calls,
+    );
     expect(inserts).toEqual([[expect.objectContaining({ mark: "400000000000001", period: "2026-08-01", seq: 1 })]]);
   });
 });
