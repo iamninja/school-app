@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildInvoiceXml } from "@/lib/mydata/invoice-xml";
-import { parseMyDataResponse, parseRequestedDocs } from "@/lib/mydata/client";
+import {
+  parseMyDataResponse,
+  parseRequestedDocs,
+  parseTransmittedDocs,
+} from "@/lib/mydata/client";
 import type { BusinessProfile, Receipt } from "@/lib/types/database";
 
 const business: BusinessProfile = {
@@ -461,5 +465,65 @@ describe("parseRequestedDocs", () => {
     const invoices = parseRequestedDocs(two);
     expect(invoices).toHaveLength(2);
     expect(invoices.map((i) => i.uid)).toEqual(["U1", "U2"]);
+  });
+});
+
+describe("parseTransmittedDocs", () => {
+  it("returns the continuation token when present", () => {
+    const xml = `<RequestedDoc>
+  <continuationToken><nextPartitionKey>PK</nextPartitionKey><nextRowKey>RK</nextRowKey></continuationToken>
+  <invoicesDoc></invoicesDoc>
+</RequestedDoc>`;
+
+    expect(parseTransmittedDocs(xml)).toEqual({
+      documents: [],
+      nextPartitionKey: "PK",
+      nextRowKey: "RK",
+    });
+  });
+
+  it("returns null tokens when there is no continuation token", () => {
+    const xml = `<RequestedDoc><invoicesDoc></invoicesDoc></RequestedDoc>`;
+
+    expect(parseTransmittedDocs(xml)).toEqual({
+      documents: [],
+      nextPartitionKey: null,
+      nextRowKey: null,
+    });
+  });
+
+  it("keeps namespace-prefixed invoice XML verbatim and parses its fields", () => {
+    const invoice = `<inv:invoice><inv:uid>U1</inv:uid><inv:mark>5</inv:mark><inv:invoiceHeader><inv:series>A</inv:series><inv:aa>3</inv:aa><inv:invoiceType>14.5</inv:invoiceType></inv:invoiceHeader></inv:invoice>`;
+    const xml = `<inv:RequestedDoc xmlns:inv="http://www.aade.gr/myDATA/invoice/v1.0"><inv:invoicesDoc>${invoice}</inv:invoicesDoc></inv:RequestedDoc>`;
+
+    const { documents } = parseTransmittedDocs(xml);
+    expect(documents).toHaveLength(1);
+    expect(documents[0]).toMatchObject({
+      uid: "U1",
+      mark: "5",
+      series: "A",
+      aa: "3",
+      invoiceType: "14.5",
+      cancelledByMark: null,
+      rawXml: invoice,
+    });
+  });
+
+  it("agrees with parseRequestedDocs on the shared fields", () => {
+    const xml = `<RequestedDoc><invoicesDoc>
+    <invoice><uid>U1</uid><mark>1</mark><cancelledByMark>9</cancelledByMark>
+      <issuer><vatNumber>111111111</vatNumber></issuer>
+      <counterpart><vatNumber>222222222</vatNumber></counterpart>
+      <invoiceHeader><series>0</series><aa>1</aa><issueDate>2026-11-01</issueDate><invoiceType>16.1</invoiceType><currency>EUR</currency></invoiceHeader>
+      <invoiceSummary><totalNetValue>5</totalNetValue><totalVatAmount>0</totalVatAmount><totalGrossValue>5</totalGrossValue></invoiceSummary>
+    </invoice>
+  </invoicesDoc></RequestedDoc>`;
+
+    const [requested] = parseRequestedDocs(xml);
+    const [transmitted] = parseTransmittedDocs(xml).documents;
+    expect(transmitted).toMatchObject(requested);
+    expect(transmitted.cancelledByMark).toBe("9");
+    // The existing parser's output shape is unchanged.
+    expect(Object.keys(requested)).not.toContain("cancelledByMark");
   });
 });

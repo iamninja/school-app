@@ -142,6 +142,20 @@ function extractBlocks(xml: string, tag: string): string[] {
   return [...matches].map((match) => match[1]);
 }
 
+/**
+ * Like extractBlocks, but returns each OUTER match - the <tag>...</tag>
+ * element itself, verbatim, opening and closing tags included.
+ */
+function extractOuterBlocks(xml: string, tag: string): string[] {
+  const matches = xml.matchAll(
+    new RegExp(
+      `<(?:[a-zA-Z0-9]+:)?${tag}>[\\s\\S]*?</(?:[a-zA-Z0-9]+:)?${tag}>`,
+      "g",
+    ),
+  );
+  return [...matches].map((match) => match[0]);
+}
+
 function toNumberOrNull(value: string | null): number | null {
   if (value === null) return null;
   const parsed = Number(value);
@@ -344,43 +358,41 @@ export interface RequestDocsResult {
  * rather than throwing.
  */
 export function parseRequestedDocs(xml: string): RequestedInvoice[] {
-  const invoicesDocBlocks = extractBlocks(xml, "invoicesDoc");
+  return extractBlocks(xml, "invoicesDoc").flatMap((invoicesDocXml) =>
+    extractBlocks(invoicesDocXml, "invoice").map(parseRequestedInvoice),
+  );
+}
 
-  return invoicesDocBlocks.flatMap((invoicesDocXml) =>
-    extractBlocks(invoicesDocXml, "invoice").map((invoiceXml) => {
-      const issuerBlock = extractBlocks(invoiceXml, "issuer")[0] ?? "";
-      const counterpartBlock = extractBlocks(invoiceXml, "counterpart")[0] ?? "";
-      const headerBlock = extractBlocks(invoiceXml, "invoiceHeader")[0] ?? "";
-      const summaryBlock = extractBlocks(invoiceXml, "invoiceSummary")[0] ?? "";
-      const paymentMethods = extractBlocks(
-        invoiceXml,
-        "paymentMethodDetails",
-      ).map((block) => ({
-        type: Number(extractTag(block, "type")),
-        amount: Number(extractTag(block, "amount")),
-      }));
-
-      return {
-        uid: extractTag(invoiceXml, "uid") ?? "",
-        mark: extractTag(invoiceXml, "mark") ?? "",
-        issuerVatNumber: extractTag(issuerBlock, "vatNumber"),
-        counterpartVatNumber: extractTag(counterpartBlock, "vatNumber"),
-        issueDate: extractTag(headerBlock, "issueDate"),
-        invoiceType: extractTag(headerBlock, "invoiceType"),
-        currency: extractTag(headerBlock, "currency"),
-        totalNetValue: toNumberOrNull(extractTag(summaryBlock, "totalNetValue")),
-        totalVatAmount: toNumberOrNull(
-          extractTag(summaryBlock, "totalVatAmount"),
-        ),
-        totalGrossValue: toNumberOrNull(
-          extractTag(summaryBlock, "totalGrossValue"),
-        ),
-        paymentMethods,
-        qrCodeUrl: extractTag(invoiceXml, "qrCodeUrl"),
-        downloadingInvoiceUrl: extractTag(invoiceXml, "downloadingInvoiceUrl"),
-      };
+/** One <invoice>'s INNER xml -> RequestedInvoice. Shared by both parsers. */
+function parseRequestedInvoice(invoiceXml: string): RequestedInvoice {
+  const issuerBlock = extractBlocks(invoiceXml, "issuer")[0] ?? "";
+  const counterpartBlock = extractBlocks(invoiceXml, "counterpart")[0] ?? "";
+  const headerBlock = extractBlocks(invoiceXml, "invoiceHeader")[0] ?? "";
+  const summaryBlock = extractBlocks(invoiceXml, "invoiceSummary")[0] ?? "";
+  const paymentMethods = extractBlocks(invoiceXml, "paymentMethodDetails").map(
+    (block) => ({
+      type: Number(extractTag(block, "type")),
+      amount: Number(extractTag(block, "amount")),
     }),
   );
+
+  return {
+    uid: extractTag(invoiceXml, "uid") ?? "",
+    mark: extractTag(invoiceXml, "mark") ?? "",
+    issuerVatNumber: extractTag(issuerBlock, "vatNumber"),
+    counterpartVatNumber: extractTag(counterpartBlock, "vatNumber"),
+    issueDate: extractTag(headerBlock, "issueDate"),
+    invoiceType: extractTag(headerBlock, "invoiceType"),
+    currency: extractTag(headerBlock, "currency"),
+    totalNetValue: toNumberOrNull(extractTag(summaryBlock, "totalNetValue")),
+    totalVatAmount: toNumberOrNull(extractTag(summaryBlock, "totalVatAmount")),
+    totalGrossValue: toNumberOrNull(
+      extractTag(summaryBlock, "totalGrossValue"),
+    ),
+    paymentMethods,
+    qrCodeUrl: extractTag(invoiceXml, "qrCodeUrl"),
+    downloadingInvoiceUrl: extractTag(invoiceXml, "downloadingInvoiceUrl"),
+  };
 }
 
 /**
@@ -548,5 +560,154 @@ export async function verifyReceiptMark(
       invoiceType: found ? extractTag(body, "invoiceType") : null,
       grossValue: found ? extractTag(body, "totalGrossValue") : null,
     },
+  };
+}
+
+export interface TransmittedInvoice extends RequestedInvoice {
+  series: string | null;
+  aa: string | null;
+  /** MARK of the cancellation, when this document was cancelled. */
+  cancelledByMark: string | null;
+  /** The document's own <invoice>...</invoice> XML, verbatim, for templates/audit. */
+  rawXml: string;
+}
+
+/**
+ * Parses one page of a RequestTransmittedDocs response: the same
+ * RequestedDoc shape parseRequestedDocs reads, plus the fields we need
+ * for documents WE transmitted (series/aa, cancellation) and each
+ * invoice's verbatim XML, and the continuation token (§4.2.7) when AADE
+ * has more results than fit on this page.
+ */
+export function parseTransmittedDocs(xml: string): {
+  documents: TransmittedInvoice[];
+  nextPartitionKey: string | null;
+  nextRowKey: string | null;
+} {
+  const documents = extractBlocks(xml, "invoicesDoc").flatMap(
+    (invoicesDocXml) =>
+      extractOuterBlocks(invoicesDocXml, "invoice").map((rawXml) => {
+        const invoiceXml = extractBlocks(rawXml, "invoice")[0] ?? "";
+        const headerBlock = extractBlocks(invoiceXml, "invoiceHeader")[0] ?? "";
+        return {
+          ...parseRequestedInvoice(invoiceXml),
+          series: extractTag(headerBlock, "series"),
+          aa: extractTag(headerBlock, "aa"),
+          cancelledByMark: extractTag(invoiceXml, "cancelledByMark"),
+          rawXml,
+        };
+      }),
+  );
+
+  const tokenBlock = extractBlocks(xml, "continuationToken")[0] ?? "";
+  const nextPartitionKey = extractTag(tokenBlock, "nextPartitionKey") || null;
+  const nextRowKey = extractTag(tokenBlock, "nextRowKey") || null;
+
+  return { documents, nextPartitionKey, nextRowKey };
+}
+
+/** Safety cap on continuation-token pages for requestTransmittedDocs. */
+const MAX_TRANSMITTED_DOCS_PAGES = 20;
+
+/**
+ * GET RequestTransmittedDocs - documents THIS business transmitted to
+ * myDATA (§4.2.7), including ones entered by hand in myAADE (e.g. expense
+ * documents 13.3 / 14.5 / 16.1), so we can record their MARK and reuse
+ * their exact XML shape. Always starts from mark=0 and follows AADE's
+ * continuation token (nextPartitionKey/nextRowKey) until none is returned,
+ * capped at MAX_TRANSMITTED_DOCS_PAGES pages - hitting the cap with a token
+ * still outstanding is reported as ok:false, never as a partial success.
+ *
+ * Same conventions as requestDocs: the production guard (baseUrl) throws
+ * ExpectedError before any credential is decrypted; network/HTTP failures
+ * are returned as ok:false rather than thrown.
+ */
+export async function requestTransmittedDocs(params: {
+  dateFrom?: string; // dd/MM/yyyy
+  dateTo?: string; // dd/MM/yyyy
+  invType?: string; // e.g. "16.1"
+  environment: "sandbox" | "production";
+}): Promise<
+  | { ok: true; documents: TransmittedInvoice[] }
+  | { ok: false; error: string; raw: string }
+> {
+  const { dateFrom, dateTo, invType, environment } = params;
+  const base = baseUrl(environment);
+
+  const [userId, subscriptionKey] = await Promise.all([
+    getDecryptedCredentialForEnvironment(PROVIDER, "user_id", environment),
+    getDecryptedCredentialForEnvironment(
+      PROVIDER,
+      "subscription_key",
+      environment,
+    ),
+  ]);
+
+  const documents: TransmittedInvoice[] = [];
+  let nextPartitionKey: string | null = null;
+  let nextRowKey: string | null = null;
+
+  for (let page = 0; page < MAX_TRANSMITTED_DOCS_PAGES; page++) {
+    const query = new URLSearchParams({ mark: "0" });
+    if (dateFrom) query.set("dateFrom", dateFrom);
+    if (dateTo) query.set("dateTo", dateTo);
+    if (invType) query.set("invType", invType);
+    if (nextPartitionKey && nextRowKey) {
+      query.set("nextPartitionKey", nextPartitionKey);
+      query.set("nextRowKey", nextRowKey);
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(
+        `${base}/RequestTransmittedDocs?${query.toString()}`,
+        {
+          method: "GET",
+          headers: {
+            "aade-user-id": userId,
+            "ocp-apim-subscription-key": subscriptionKey,
+          },
+        },
+      );
+    } catch (error: unknown) {
+      return {
+        ok: false,
+        error: `Could not reach myDATA (${environment}): ${
+          error instanceof Error ? error.message : "network error"
+        }`,
+        raw: "",
+      };
+    }
+
+    const body = await response.text();
+
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ok: false,
+        error: `myDATA rejected the credentials (HTTP ${response.status}) for the ${environment} environment.`,
+        raw: body,
+      };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: `myDATA returned HTTP ${response.status}: ${body.slice(0, 500)}`,
+        raw: body,
+      };
+    }
+
+    const parsed = parseTransmittedDocs(body);
+    documents.push(...parsed.documents);
+    nextPartitionKey = parsed.nextPartitionKey;
+    nextRowKey = parsed.nextRowKey;
+    if (!nextPartitionKey || !nextRowKey) return { ok: true, documents };
+  }
+
+  // Still a continuation token after the cap: returning what we have as
+  // ok would be a silent gap in the import, so fail loudly instead.
+  return {
+    ok: false,
+    error: `myDATA RequestTransmittedDocs still had more results after ${MAX_TRANSMITTED_DOCS_PAGES} pages - narrow the date range and try again.`,
+    raw: "",
   };
 }
