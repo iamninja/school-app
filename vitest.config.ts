@@ -72,6 +72,8 @@ export default defineConfig({
       "tests/iris.test.ts",
       "tests/viva-status-actions.test.ts",
       "tests/receipts-lib.test.ts",
+      "tests/expense-months.test.ts",
+      "tests/expense-mydata-actions.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same
     // jsdom environment and module graph (React/Radix/KaTeX etc.) instead of

@@ -54,6 +54,8 @@ export default defineConfig({
       "tests/iris.test.ts",
       "tests/viva-status-actions.test.ts",
       "tests/receipts-lib.test.ts",
+      "tests/expense-months.test.ts",
+      "tests/expense-mydata-actions.test.ts",
     ],
   },
   resolve: {
