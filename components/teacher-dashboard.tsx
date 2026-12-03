@@ -108,6 +108,8 @@ import {
 } from "@/components/teacher-business-settings";
 import { TeacherReceipts } from "@/components/teacher-receipts";
 import { TeacherExpenses } from "@/components/teacher-expenses";
+import { MyDataRecurringExpenses } from "@/components/mydata-recurring-expenses";
+import type { ExpenseMonthsData } from "@/app/protected/teacher/expense-mydata-actions";
 import { TeacherBilling } from "@/components/teacher-billing";
 import { TeacherCalendar } from "@/components/teacher-calendar";
 import { AttendanceRosterTable } from "@/components/attendance-roster-table";
@@ -327,6 +329,7 @@ type TeacherDashboardProps = {
   credentialStatuses?: Record<string, CredentialStatusView>;
   initialReceipts?: Receipt[];
   initialExpenses?: Expense[];
+  initialExpenseMonths?: ExpenseMonthsData | null;
   initialFamilyBalances?: FamilyBalanceSummary[];
   initialChargeRuns?: ChargeRun[];
   initialCalendarEvents?: CalendarEvent[];
@@ -864,6 +867,7 @@ export function TeacherDashboard({
   credentialStatuses = {},
   initialReceipts = [],
   initialExpenses = [],
+  initialExpenseMonths = null,
   initialFamilyBalances = [],
   initialChargeRuns = [],
   initialCalendarEvents = [],
@@ -4682,7 +4686,10 @@ export function TeacherDashboard({
         </TabsContent>
 
         <TabsContent value="expenses" className="mt-0">
-          <TeacherExpenses initialExpenses={initialExpenses} />
+          <div className="space-y-6">
+            <MyDataRecurringExpenses initialData={initialExpenseMonths} />
+            <TeacherExpenses initialExpenses={initialExpenses} />
+          </div>
         </TabsContent>
 
         <TabsContent value="business" className="mt-0">
