@@ -264,6 +264,15 @@ export function TeacherBilling({
                       <TableRow key={family.id}>
                         <TableCell>
                           {family.parentNames.join(", ") || "—"}
+                          {family.hasAddress === false ? (
+                            <Badge
+                              variant="outline"
+                              className="ml-2 border-amber-500/50 text-amber-700 dark:text-amber-400"
+                              title="Receipts need the customer's address - add it in the student's form"
+                            >
+                              No address
+                            </Badge>
+                          ) : null}
                         </TableCell>
                         <TableCell className="text-muted-foreground">
                           {family.studentNames.join(", ") || "—"}

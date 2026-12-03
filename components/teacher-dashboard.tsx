@@ -281,6 +281,7 @@ type StudentItem = {
   parentTwoEmail?: string;
   parentTwoPhone?: string;
   parentTwoHasAccount?: boolean;
+  familyAddress?: string;
   tuitionAmount: string;
   assignedClassIds: string[];
 };
@@ -290,6 +291,7 @@ type FamilyItem = {
   parentNames: string[];
   parentEmails: string[];
   studentNames: string[];
+  address?: string | null;
 };
 
 
@@ -975,6 +977,7 @@ export function TeacherDashboard({
     parentTwoName: "",
     parentTwoEmail: "",
     parentTwoPhone: "",
+    familyAddress: "",
     tuitionAmount: "",
     assignedClassIds: [] as string[],
   });
@@ -1007,6 +1010,7 @@ export function TeacherDashboard({
     parentTwoName: "",
     parentTwoEmail: "",
     parentTwoPhone: "",
+    familyAddress: "",
     tuitionAmount: "",
   });
   const [showEditSecondParent, setShowEditSecondParent] =
@@ -1726,6 +1730,7 @@ export function TeacherDashboard({
               parentTwoName: studentForm.parentTwoName.trim(),
               parentTwoEmail: studentForm.parentTwoEmail.trim(),
               parentTwoPhone: studentForm.parentTwoPhone.trim(),
+              familyAddress: studentForm.familyAddress.trim(),
               tuitionAmount: studentForm.tuitionAmount.trim(),
               assignedClassIds: studentForm.assignedClassIds,
             },
@@ -1767,6 +1772,7 @@ export function TeacherDashboard({
             (email): email is string => Boolean(email),
           ),
           studentNames: [`${created.firstName} ${created.lastName}`],
+          address: created.familyAddress || null,
         },
       ];
     });
@@ -1784,6 +1790,7 @@ export function TeacherDashboard({
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
+      familyAddress: "",
       tuitionAmount: "",
       assignedClassIds: [],
     });
@@ -1901,6 +1908,7 @@ export function TeacherDashboard({
       parentTwoName: student.parentTwoName ?? "",
       parentTwoEmail: student.parentTwoEmail ?? "",
       parentTwoPhone: student.parentTwoPhone ?? "",
+      familyAddress: student.familyAddress ?? "",
       tuitionAmount: student.tuitionAmount,
     });
     setShowEditSecondParent(
@@ -1978,6 +1986,7 @@ export function TeacherDashboard({
         parentTwoName: editStudentForm.parentTwoName.trim(),
         parentTwoEmail: editStudentForm.parentTwoEmail.trim(),
         parentTwoPhone: editStudentForm.parentTwoPhone.trim(),
+        familyAddress: editStudentForm.familyAddress.trim(),
       });
     } catch (error: unknown) {
       toast.error(
@@ -2003,6 +2012,7 @@ export function TeacherDashboard({
             parentTwoName: updated.parentTwoName,
             parentTwoEmail: updated.parentTwoEmail,
             parentTwoPhone: updated.parentTwoPhone,
+            familyAddress: updated.familyAddress,
             tuitionAmount: updated.tuitionAmount,
           };
         }
@@ -2018,6 +2028,7 @@ export function TeacherDashboard({
             parentTwoName: updated.parentTwoName,
             parentTwoEmail: updated.parentTwoEmail,
             parentTwoPhone: updated.parentTwoPhone,
+            familyAddress: updated.familyAddress,
           };
         }
         return student;
@@ -2035,6 +2046,7 @@ export function TeacherDashboard({
                 updated.parentEmail,
                 updated.parentTwoEmail,
               ].filter((email): email is string => Boolean(email)),
+              address: updated.familyAddress || null,
             }
           : family,
       ),
@@ -3820,6 +3832,25 @@ export function TeacherDashboard({
                       >
                         {showSecondParent ? "Remove" : "Add"} second parent
                       </Button>
+                      <div className="mt-4 space-y-2">
+                        <Label htmlFor="family-address">
+                          Family address (for receipts)
+                        </Label>
+                        <Input
+                          id="family-address"
+                          value={studentForm.familyAddress}
+                          onChange={(event) =>
+                            handleStudentChange("familyAddress", event.target.value)
+                          }
+                          placeholder="Οδός αριθμός, ΤΚ Πόλη"
+                          maxLength={200}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Every receipt must show the customer&apos;s address.
+                          Optional here - you&apos;ll be asked for it when issuing a
+                          receipt.
+                        </p>
+                      </div>
                         </div>
                       )}
                     </div>
@@ -4309,6 +4340,25 @@ export function TeacherDashboard({
                         {showEditSecondParent ? "Remove" : "Add"} second
                         parent
                       </Button>
+                      <div className="mt-4 space-y-2">
+                        <Label htmlFor="edit-family-address">
+                          Family address (for receipts)
+                        </Label>
+                        <Input
+                          id="edit-family-address"
+                          value={editStudentForm.familyAddress}
+                          onChange={(event) =>
+                            handleEditStudentChange("familyAddress", event.target.value)
+                          }
+                          placeholder="Οδός αριθμός, ΤΚ Πόλη"
+                          maxLength={200}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Every receipt must show the customer&apos;s address.
+                          Optional here - you&apos;ll be asked for it when issuing a
+                          receipt.
+                        </p>
+                      </div>
                     </div>
 
                     <div className="rounded-lg border p-4">
@@ -4610,10 +4660,24 @@ export function TeacherDashboard({
         <TabsContent value="receipts" className="mt-0">
           <TeacherReceipts
             initialReceipts={initialReceipts}
-            families={initialFamilies}
+            families={families}
             business={businessProfile}
             prefill={receiptPrefill}
             onPrefillConsumed={() => setReceiptPrefill(null)}
+            onFamilyAddressSaved={(savedFamilyId, address) => {
+              setFamilies((prev) =>
+                prev.map((family) =>
+                  family.id === savedFamilyId ? { ...family, address } : family,
+                ),
+              );
+              setStudents((prev) =>
+                prev.map((student) =>
+                  student.familyId === savedFamilyId
+                    ? { ...student, familyAddress: address }
+                    : student,
+                ),
+              );
+            }}
           />
         </TabsContent>
 

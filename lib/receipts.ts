@@ -45,8 +45,15 @@ export async function attachLineItems(
     byReceipt.set(item.receipt_id, list);
   }
 
+  const familyAddresses = await familyAddressesFor(supabase, receipts);
+
   return receipts.map((receipt) => ({
     ...receipt,
+    // Receipts issued before addresses were stored (ΠΟΛ.1002) show the
+    // family's current address. Display only - the row is never written.
+    recipient_address:
+      receipt.recipient_address ??
+      (receipt.family_id ? familyAddresses.get(receipt.family_id) ?? null : null),
     total_amount: Number(receipt.total_amount),
     covers_agreed_amount:
       receipt.covers_agreed_amount == null
@@ -54,4 +61,37 @@ export async function attachLineItems(
         : Number(receipt.covers_agreed_amount),
     lineItems: byReceipt.get(receipt.id) ?? [],
   }));
+}
+
+/**
+ * Addresses of the families whose receipts have none stored. Best effort:
+ * a failed lookup just leaves those receipts without one, as before.
+ */
+async function familyAddressesFor(
+  supabase: SupabaseClient,
+  receipts: Omit<Receipt, "lineItems">[],
+): Promise<Map<string, string>> {
+  const familyIds = [
+    ...new Set(
+      receipts
+        .filter((receipt) => !receipt.recipient_address && receipt.family_id)
+        .map((receipt) => receipt.family_id as string),
+    ),
+  ];
+  const addresses = new Map<string, string>();
+  if (familyIds.length === 0) return addresses;
+
+  try {
+    const { data, error } = await supabase
+      .from("families")
+      .select("id, address")
+      .in("id", familyIds);
+    if (error) return addresses;
+    for (const row of (data ?? []) as Array<{ id: string; address: string | null }>) {
+      if (row.address) addresses.set(row.id, row.address);
+    }
+  } catch {
+    // Display-only nicety; never block showing a receipt.
+  }
+  return addresses;
 }

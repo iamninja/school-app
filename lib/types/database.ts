@@ -9,6 +9,8 @@ import type { CancellationReason } from "@/lib/school-closures";
 export interface Family {
   id: string;
   teacher_id: string;
+  /** Household address printed on receipts (ΠΟΛ.1002); null until known. */
+  address: string | null;
   deleted_at: string | null;
   created_at?: string;
 }
@@ -49,6 +51,7 @@ export interface FamilySummary {
   parentNames: string[];
   parentEmails: string[];
   studentNames: string[];
+  address?: string | null;
 }
 
 export interface Class {
@@ -703,8 +706,11 @@ export interface CreateReceiptInput {
   paymentMethod?: number;
   recipientName: string;
   recipientAfm?: string;
+  /** Required (ΠΟΛ.1002); optional in the type for older callers' tests. */
   recipientAddress?: string;
   familyId?: string | null;
+  /** Also store the address on the family, if it has none yet. */
+  saveAddressToFamily?: boolean;
   notes?: string;
   countsTowardBalance?: boolean;
   // Both set (first-of-month) to make this a multi-month receipt.
@@ -1076,6 +1082,8 @@ export interface FamilyBalanceSummary {
   billsPerLesson: boolean;
   balance: number;
   balanceUpdatedAt: string | null;
+  /** False until the family has an address for its receipts (ΠΟΛ.1002). */
+  hasAddress?: boolean;
 }
 
 export interface FamilyLedger {
