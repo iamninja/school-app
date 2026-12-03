@@ -761,6 +761,48 @@ export interface ExpenseInput {
   notes?: string;
 }
 
+// Recurring expenses the business itself transmits to myDATA as the
+// recipient (rent 16.1, κοινόχρηστα 13.3, e-ΕΦΚΑ 14.5).
+export type RecurringExpenseKind = "rent" | "common_charges" | "efka";
+
+export interface RecurringExpense {
+  id: string;
+  kind: RecurringExpenseKind;
+  label: string;
+  invoice_type: string;
+  expense_category: string;
+  e3_code: string;
+  counterpart_afm: string | null;
+  counterpart_name: string | null;
+  default_amount: number | null;
+  starts_on: string;
+  active: boolean;
+}
+
+export type ExpenseDocumentStatus = "draft" | "skipped" | "sent" | "failed" | "cancelled";
+
+export interface MyDataExpenseDocument {
+  id: string;
+  recurring_expense_id: string;
+  period: string;
+  seq: number;
+  status: ExpenseDocumentStatus;
+  amount: number | null;
+  payment_date: string | null;
+  proof_reference: string | null;
+  proof_url: string | null;
+  notes: string | null;
+  series: string | null;
+  aa: string | null;
+  mark: string | null;
+  uid: string | null;
+  environment: "sandbox" | "production" | null;
+  error: string | null;
+  cancellation_mark: string | null;
+  submitted_at: string | null;
+  imported: boolean;
+}
+
 // Calendar events - the override layer on top of the recurring
 // class_schedule_slots template. class_id/student_id are ON DELETE SET
 // NULL with class_name/student_name snapshotted at write time (see the
