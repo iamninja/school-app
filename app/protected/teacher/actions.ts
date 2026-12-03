@@ -4,6 +4,7 @@ import { CLASS_FILES_BUCKET } from "@/lib/class-files";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
+import { normalizeAddress } from "@/lib/receipt-address";
 import { normalizeHourStudents } from "@/lib/class-hours";
 import { SCHEDULE_ROWS, slotWindow, timeToMinutes } from "@/lib/schedule-grid";
 import { runAfterResponse } from "@/lib/push/hooks";
@@ -738,6 +739,8 @@ export type CreateStudentInput =
       parentTwoName?: string;
       parentTwoEmail?: string;
       parentTwoPhone?: string;
+      /** The household address printed on receipts; optional here. */
+      familyAddress?: string;
     })
   | (CreateStudentBase & {
       familyMode: "existing";
@@ -757,11 +760,12 @@ export async function createStudentAction(data: CreateStudentInput) {
   await requireTeacher(supabase, user.id);
 
   let familyId: string;
+  let familyAddress: string | null;
 
   if (data.familyMode === "existing") {
     const { data: family, error: familyLookupError } = await supabase
       .from("families")
-      .select("id")
+      .select("id, address")
       .eq("id", data.familyId)
       .eq("teacher_id", user.id)
       .single();
@@ -771,10 +775,12 @@ export async function createStudentAction(data: CreateStudentInput) {
     }
 
     familyId = family.id;
+    familyAddress = family.address;
   } else {
+    familyAddress = normalizeAddress(data.familyAddress);
     const { data: family, error: familyError } = await supabase
       .from("families")
-      .insert({ teacher_id: user.id })
+      .insert({ teacher_id: user.id, address: familyAddress })
       .select("id")
       .single();
 
@@ -880,6 +886,7 @@ export async function createStudentAction(data: CreateStudentInput) {
     parentTwoName: data.familyMode === "new" ? data.parentTwoName : undefined,
     parentTwoEmail: data.familyMode === "new" ? data.parentTwoEmail : undefined,
     parentTwoPhone: data.familyMode === "new" ? data.parentTwoPhone : undefined,
+    familyAddress: familyAddress ?? "",
     tuitionAmount: data.tuitionAmount,
     assignedClassIds: data.assignedClassIds,
     billingWarning,
@@ -900,6 +907,8 @@ export type UpdateStudentInput = {
   parentTwoName?: string;
   parentTwoEmail?: string;
   parentTwoPhone?: string;
+  /** The household address printed on receipts; blank clears it. */
+  familyAddress?: string;
 };
 
 export async function updateStudentAction(data: UpdateStudentInput) {
@@ -926,6 +935,7 @@ export async function updateStudentAction(data: UpdateStudentInput) {
   }
 
   const familyId = existingStudent.family_id;
+  const familyAddress = normalizeAddress(data.familyAddress);
 
   const tuitionAmount = data.tuitionAmount.trim()
     ? Number.parseFloat(data.tuitionAmount)
@@ -946,6 +956,19 @@ export async function updateStudentAction(data: UpdateStudentInput) {
 
   if (studentError) {
     throw studentError;
+  }
+
+  // Shared by every sibling: the address belongs to the family, not the
+  // student. Left alone when the caller doesn't send it.
+  if (data.familyAddress !== undefined) {
+    const { error: addressError } = await supabase
+      .from("families")
+      .update({ address: familyAddress })
+      .eq("id", familyId)
+      .eq("teacher_id", user.id);
+    if (addressError) {
+      throw addressError;
+    }
   }
 
   const { data: existingParents, error: parentsLookupError } = await supabase
@@ -1052,6 +1075,7 @@ export async function updateStudentAction(data: UpdateStudentInput) {
     parentTwoName: data.parentTwoName,
     parentTwoEmail: data.parentTwoEmail,
     parentTwoPhone: data.parentTwoPhone,
+    familyAddress: familyAddress ?? "",
     tuitionAmount: data.tuitionAmount,
     billingWarning,
   };

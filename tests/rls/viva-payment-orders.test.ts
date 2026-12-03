@@ -65,6 +65,7 @@ describe("RLS: Viva payment orders", () => {
         via: "portal",
         environment: "demo",
         recipient_name: "RLS Viva",
+        recipient_address: "Ερμού 1, 10563 Αθήνα",
         line_items: [
           { student_id: fixtures.studentA.id, description: "Δίδακτρα", amount },
         ],
@@ -243,10 +244,13 @@ describe("RLS: Viva payment orders", () => {
 
       const { data: receipts } = await admin
         .from("receipts")
-        .select("id, payment_method, total_amount")
+        .select("id, payment_method, total_amount, recipient_name, recipient_address")
         .eq("id", firstRow!.receipt_id);
       expect(receipts).toHaveLength(1);
       expect(receipts?.[0]?.payment_method).toBe(7);
+      // ΠΟΛ.1002: the receipt carries the order's name and address.
+      expect(receipts?.[0]?.recipient_name).toBe("RLS Viva");
+      expect(receipts?.[0]?.recipient_address).toBe("Ερμού 1, 10563 Αθήνα");
       expect(Number(receipts?.[0]?.total_amount)).toBe(50);
 
       const { data: items } = await admin

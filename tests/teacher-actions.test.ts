@@ -67,6 +67,26 @@ describe("teacher actions - createStudentAction", () => {
     expect(result.parentName).toBe("Jordan Carter");
   });
 
+  it("stores the household address on a new family", async () => {
+    const client = createMockSupabaseClient({
+      families: { data: { id: "family-1" }, error: null },
+      students: { data: { id: "student-1" }, error: null },
+      family_parents: { data: null, error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    const result = await createStudentAction({
+      ...baseNewFamilyInput,
+      familyAddress: "  Ερμού 1,  10563 Αθήνα ",
+    });
+
+    const families = client.from.mock.results[client.from.mock.calls.findIndex(([t]) => t === "families")].value;
+    expect(families.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ address: "Ερμού 1, 10563 Αθήνα" }),
+    );
+    expect(result.familyAddress).toBe("Ερμού 1, 10563 Αθήνα");
+  });
+
   it("looks up an existing family and skips parent fields", async () => {
     vi.mocked(createClient).mockResolvedValue(
       createMockSupabaseClient({
@@ -166,6 +186,62 @@ describe("teacher actions - updateStudentAction", () => {
     parentEmail: "parent@example.com",
     parentPhone: "(555) 123-4567",
   };
+
+  it("saves the family address for every sibling, and clears it when blanked", async () => {
+    const client = createMockSupabaseClient({
+      students: [
+        { data: { id: "student-1", family_id: "family-1" }, error: null },
+        { data: null, error: null },
+      ],
+      families: { data: null, error: null },
+      family_parents: [
+        { data: [{ id: "parent-1", is_primary: true }], error: null },
+        { data: null, error: null },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    const result = await updateStudentAction({ ...baseUpdateInput, familyAddress: "Ερμού 1, 10563 Αθήνα" });
+
+    const families = client.from.mock.results[client.from.mock.calls.findIndex(([t]) => t === "families")].value;
+    expect(families.update).toHaveBeenCalledWith({ address: "Ερμού 1, 10563 Αθήνα" });
+    expect(families.eq).toHaveBeenCalledWith("id", "family-1");
+    expect(result.familyAddress).toBe("Ερμού 1, 10563 Αθήνα");
+
+    const blankClient = createMockSupabaseClient({
+      students: [
+        { data: { id: "student-1", family_id: "family-1" }, error: null },
+        { data: null, error: null },
+      ],
+      families: { data: null, error: null },
+      family_parents: [
+        { data: [{ id: "parent-1", is_primary: true }], error: null },
+        { data: null, error: null },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(blankClient as never);
+    await updateStudentAction({ ...baseUpdateInput, familyAddress: "   " });
+    const cleared = blankClient.from.mock.results[blankClient.from.mock.calls.findIndex(([t]) => t === "families")].value;
+    expect(cleared.update).toHaveBeenCalledWith({ address: null });
+  });
+
+  it("doesn't touch the family address when the caller doesn't send one", async () => {
+    const client = createMockSupabaseClient({
+      students: [
+        { data: { id: "student-1", family_id: "family-1" }, error: null },
+        { data: null, error: null },
+      ],
+      family_parents: [
+        { data: [{ id: "parent-1", is_primary: true }], error: null },
+        { data: null, error: null },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await updateStudentAction(baseUpdateInput);
+
+    expect(client.from).not.toHaveBeenCalledWith("families");
+  });
 
   it("updates the student and both existing parent records", async () => {
     vi.mocked(createClient).mockResolvedValue(

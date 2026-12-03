@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
 
 import { ExpectedError } from "@/lib/expected-error";
+import { requireAddress, requireRecipientName } from "@/lib/receipt-address";
 import { submitReceiptToMyData } from "@/lib/mydata/submit-receipt";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import {
@@ -19,6 +20,7 @@ import {
   buildPrepayChoices,
   formatPeriod,
   roundCents,
+  type PayerDetails,
   type PaymentChoice,
   type PaymentOptions,
 } from "./payment-options";
@@ -312,12 +314,15 @@ export async function verifyAndSettle(transactionId: string): Promise<SettleResu
  * client: callers (the parent action, the payment-link page) must have
  * authorized access to `familyId` first.
  */
-export async function buildPaymentOptions(familyId: string): Promise<PaymentOptions> {
+export async function buildPaymentOptions(
+  familyId: string,
+  payer: { name: string | null } = { name: null },
+): Promise<PaymentOptions> {
   const admin = createServiceRoleClient();
 
   const { data: family, error: familyError } = await admin
     .from("families")
-    .select("balance")
+    .select("balance, address")
     .eq("id", familyId)
     .is("deleted_at", null)
     .maybeSingle();
@@ -351,6 +356,8 @@ export async function buildPaymentOptions(familyId: string): Promise<PaymentOpti
     prepay: buildPrepayChoices(balanceDue, monthlyAmount, periods),
     customMin: CUSTOM_AMOUNT_MIN,
     customMax: CUSTOM_AMOUNT_MAX,
+    needsAddress: !family.address,
+    needsName: !payer.name?.trim(),
   };
 }
 
@@ -430,12 +437,42 @@ export function planOrder(options: PaymentOptions, choice: PaymentChoice): Plann
   };
 }
 
+/**
+ * The family's address, or - when it has none yet - the one the parent
+ * typed, which is then saved to the family. Only an empty address is ever
+ * filled, so a pay link (which works without a login) can't overwrite one.
+ */
+async function familyAddressForOrder(
+  admin: ReturnType<typeof createServiceRoleClient>,
+  familyId: string,
+  typed: string | undefined,
+): Promise<string> {
+  const { data: family, error } = await admin
+    .from("families")
+    .select("address")
+    .eq("id", familyId)
+    .maybeSingle();
+  if (error) throw error;
+  if (family?.address) return family.address;
+
+  const address = requireAddress(typed);
+  const { error: saveError } = await admin
+    .from("families")
+    .update({ address })
+    .eq("id", familyId)
+    .is("address", null);
+  if (saveError) throw saveError;
+  return address;
+}
+
 export interface StartPaymentInput {
   familyId: string;
   choice: PaymentChoice;
   via: "portal" | "link";
   createdBy: string | null;
   payer: { name: string | null; email: string | null };
+  /** Name/address the parent typed because the family's file lacked them. */
+  details?: PayerDetails;
 }
 
 /**
@@ -448,9 +485,20 @@ export async function startPayment(input: StartPaymentInput): Promise<string> {
     throw new ExpectedError("Οι πληρωμές online δεν είναι διαθέσιμες");
   }
 
-  const options = await buildPaymentOptions(input.familyId);
-  const plan = planOrder(options, input.choice);
   const admin = createServiceRoleClient();
+
+  // ΠΟΛ.1002/2014: the receipt this payment produces must show the
+  // customer's full name and address. Whatever the family's file lacks, the
+  // parent supplied in the dialog.
+  const recipientName = requireRecipientName(input.payer.name || input.details?.name);
+  const recipientAddress = await familyAddressForOrder(
+    admin,
+    input.familyId,
+    input.details?.address,
+  );
+
+  const options = await buildPaymentOptions(input.familyId, { name: recipientName });
+  const plan = planOrder(options, input.choice);
 
   const { data: order, error: insertError } = await admin
     .from("viva_payment_orders")
@@ -460,7 +508,8 @@ export async function startPayment(input: StartPaymentInput): Promise<string> {
       kind: plan.kind,
       via: input.via,
       environment,
-      recipient_name: input.payer.name?.trim() || "Γονέας",
+      recipient_name: recipientName,
+      recipient_address: recipientAddress,
       line_items: plan.lineItems,
       covers_period_start: plan.coversStart,
       covers_period_end: plan.coversEnd,
@@ -478,7 +527,7 @@ export async function startPayment(input: StartPaymentInput): Promise<string> {
         customerTrns: plan.customerTrns,
         merchantTrns: order.id,
         email: input.payer.email ?? undefined,
-        fullName: input.payer.name ?? undefined,
+        fullName: recipientName,
       },
       { orderId: order.id },
     ));

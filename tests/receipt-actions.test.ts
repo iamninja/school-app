@@ -99,6 +99,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
       lineItems: [{ description: "Δίδακτρα Σεπτεμβρίου", amount: 150 }],
     });
 
@@ -106,6 +107,70 @@ describe("createReceiptAction", () => {
     expect(rpc).toHaveBeenCalledWith("next_receipt_number", {
       p_series: "Α",
     });
+  });
+
+  it("refuses a receipt without the customer's address (ΠΟΛ.1002), before numbering it", async () => {
+    const client = clientWith();
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(
+      createReceiptAction({
+        recipientName: "Γιώργος Παπαδόπουλος",
+        recipientAddress: "   ",
+        lineItems: [{ description: "Δίδακτρα", amount: 150 }],
+      }),
+    ).rejects.toThrow(ExpectedError);
+
+    const rpc = (client as unknown as { rpc: ReturnType<typeof vi.fn> }).rpc;
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("stores the trimmed address on the receipt", async () => {
+    const client = clientWith();
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createReceiptAction({
+      recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "  Ερμού   1,  10563 Αθήνα ",
+      lineItems: [{ description: "Δίδακτρα", amount: 150 }],
+    });
+
+    expect(findChain(client, "receipts").insert).toHaveBeenCalledWith(
+      expect.objectContaining({ recipient_address: "Ερμού 1, 10563 Αθήνα" }),
+    );
+  });
+
+  it("saves the address to a family that has none, only when asked", async () => {
+    const client = clientWith({ families: { data: null, error: null } });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createReceiptAction({
+      recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      familyId: "family-1",
+      saveAddressToFamily: true,
+      lineItems: [{ description: "Δίδακτρα", amount: 150 }],
+    });
+
+    const families = findChain(client, "families");
+    expect(families.update).toHaveBeenCalledWith({ address: "Ερμού 1, 10563 Αθήνα" });
+    expect(families.eq).toHaveBeenCalledWith("id", "family-1");
+    // Never overwrites the household's address with a one-off one.
+    expect(families.is).toHaveBeenCalledWith("address", null);
+  });
+
+  it("leaves the family alone when not asked to save the address", async () => {
+    const client = clientWith();
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createReceiptAction({
+      recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      familyId: "family-1",
+      lineItems: [{ description: "Δίδακτρα", amount: 150 }],
+    });
+
+    expect(client.from).not.toHaveBeenCalledWith("families");
   });
 
   it("tells the family's parents a receipt exists - by number, never the amount", async () => {
@@ -116,6 +181,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
       familyId: "family-1",
       lineItems: [{ description: "Δίδακτρα", amount: 150 }],
     });
@@ -132,6 +198,7 @@ describe("createReceiptAction", () => {
     vi.mocked(createClient).mockResolvedValue(clientWith() as never);
     await createReceiptAction({
       recipientName: "Πελάτης",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
       lineItems: [{ description: "Μάθημα", amount: 20 }],
     });
     expect(notifyAfterResponse).not.toHaveBeenCalled();
@@ -143,6 +210,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
       lineItems: [
         { description: "Δίδακτρα", amount: 150 },
         { description: "Εγγραφή", amount: 30.5 },
@@ -160,6 +228,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
       lineItems: [{ description: "Δίδακτρα Σεπτεμβρίου", amount: 150 }],
     });
 
@@ -174,6 +243,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
       countsTowardBalance: false,
       lineItems: [{ description: "Εγγραφή", amount: 50 }],
     });
@@ -189,6 +259,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
+      recipientAddress: "Ερμού 1, 10563 Αθήνα",
       lineItems: [
         { description: "Δίδακτρα", amount: 150 },
         { description: "Εγγραφή", amount: 30 },
@@ -212,6 +283,7 @@ describe("createReceiptAction", () => {
     await expect(
       createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
+        recipientAddress: "Ερμού 1, 10563 Αθήνα",
         lineItems: [{ description: "Δίδακτρα", amount: 150 }],
       }),
     ).rejects.toThrow(ExpectedError);
@@ -228,6 +300,7 @@ describe("createReceiptAction", () => {
     await expect(
       createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
+        recipientAddress: "Ερμού 1, 10563 Αθήνα",
         lineItems: [{ description: "", amount: 0 }],
       }),
     ).rejects.toThrow(/at least one line/i);
@@ -240,6 +313,7 @@ describe("createReceiptAction", () => {
     await expect(
       createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
+        recipientAddress: "Ερμού 1, 10563 Αθήνα",
         lineItems: [{ description: "Δίδακτρα", amount: 0 }],
       }),
     ).rejects.toThrow(/greater than zero/i);

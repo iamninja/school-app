@@ -35,6 +35,7 @@ const families = [
     id: "family-1",
     parentNames: ["Μαρία Παπαδοπούλου"],
     studentNames: ["Γιώργος"],
+    address: "Ερμού 1, 10563 Αθήνα",
   },
 ];
 
@@ -127,6 +128,8 @@ describe("TeacherReceipts", () => {
       screen.getByLabelText(/issued to/i),
       "Γιώργος Παπαδόπουλος",
     );
+
+    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
     await user.type(
       screen.getByLabelText(/line 1 description/i),
       "Δίδακτρα Σεπτεμβρίου",
@@ -290,6 +293,8 @@ describe("TeacherReceipts", () => {
     const dialog = await screen.findByRole("dialog");
 
     await user.type(screen.getByLabelText(/issued to/i), "Πελάτης");
+
+    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
     await user.type(screen.getByLabelText(/line 1 description/i), "Δίδακτρα");
     await user.type(screen.getByLabelText(/line 1 amount/i), "150");
 
@@ -337,6 +342,76 @@ describe("TeacherReceipts", () => {
     expect(recipient).toHaveValue("Κάποιος άλλος");
   });
 
+  it("prefills the family's address, with no offer to save it again", async () => {
+    const user = userEvent.setup();
+    render(
+      <TeacherReceipts initialReceipts={[]} families={families} business={business} />,
+    );
+    await user.click(screen.getByRole("button", { name: /new receipt/i }));
+    await screen.findByRole("dialog");
+
+    await user.selectOptions(screen.getByLabelText(/prefill from a family/i), "family-1");
+
+    expect(screen.getByLabelText(/^address$/i)).toHaveValue("Ερμού 1, 10563 Αθήνα");
+    expect(screen.queryByLabelText(/no address yet/i)).not.toBeInTheDocument();
+  });
+
+  it("offers to save the address for a family that has none, and passes it on", async () => {
+    const user = userEvent.setup();
+    const onFamilyAddressSaved = vi.fn();
+    vi.mocked(receiptActions.createReceiptAction).mockResolvedValue(existingReceipt);
+    render(
+      <TeacherReceipts
+        initialReceipts={[]}
+        families={[{ ...families[0], address: null }]}
+        business={business}
+        onFamilyAddressSaved={onFamilyAddressSaved}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /new receipt/i }));
+    await screen.findByRole("dialog");
+    await user.selectOptions(screen.getByLabelText(/prefill from a family/i), "family-1");
+
+    expect(screen.getByLabelText(/^address$/i)).toHaveValue("");
+    expect(screen.getByLabelText(/no address yet/i)).toBeChecked();
+
+    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
+    await user.type(screen.getByLabelText(/line 1 description/i), "Δίδακτρα");
+    await user.type(screen.getByLabelText(/line 1 amount/i), "50");
+    await user.click(screen.getByRole("button", { name: /issue receipt/i }));
+
+    await waitFor(() =>
+      expect(receiptActions.createReceiptAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientAddress: "Πατησίων 10, 10434 Αθήνα",
+          familyId: "family-1",
+          saveAddressToFamily: true,
+        }),
+      ),
+    );
+    expect(onFamilyAddressSaved).toHaveBeenCalledWith("family-1", "Πατησίων 10, 10434 Αθήνα");
+  });
+
+  it("won't issue a receipt without the customer's address", async () => {
+    const user = userEvent.setup();
+    render(
+      <TeacherReceipts initialReceipts={[]} families={families} business={business} />,
+    );
+    await user.click(screen.getByRole("button", { name: /new receipt/i }));
+    await screen.findByRole("dialog");
+
+    await user.type(screen.getByLabelText(/issued to/i), "Πελάτης");
+    await user.type(screen.getByLabelText(/line 1 description/i), "Δίδακτρα");
+    await user.type(screen.getByLabelText(/line 1 amount/i), "50");
+    await user.click(screen.getByRole("button", { name: /issue receipt/i }));
+
+    expect(toast.error).toHaveBeenCalledWith(
+      "Enter the customer's name and address",
+      expect.anything(),
+    );
+    expect(receiptActions.createReceiptAction).not.toHaveBeenCalled();
+  });
+
   it("surfaces a server-side rejection as an error toast and stays on the form", async () => {
     const user = userEvent.setup();
     vi.mocked(receiptActions.createReceiptAction).mockRejectedValue(
@@ -354,6 +429,7 @@ describe("TeacherReceipts", () => {
     await user.click(screen.getByRole("button", { name: /new receipt/i }));
     await screen.findByRole("dialog");
     await user.type(screen.getByLabelText(/issued to/i), "Πελάτης");
+    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
     await user.click(screen.getByRole("button", { name: /issue receipt/i }));
 
     await waitFor(() => {

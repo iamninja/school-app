@@ -26,6 +26,32 @@ export interface PaymentOptions {
   prepay: PrepayChoice[];
   customMin: number;
   customMax: number;
+  /**
+   * The receipt needs the customer's address and the family has none on
+   * file: the dialog asks for it. The address itself is never sent here,
+   * so a forwarded pay link doesn't reveal where a family lives.
+   */
+  needsAddress: boolean;
+  /** No payer name on file: the dialog asks for it too. */
+  needsName: boolean;
+}
+
+/** What the dialog collected because the family's file lacked it. */
+export interface PayerDetails {
+  name?: string;
+  address?: string;
+}
+
+/**
+ * Server actions are public endpoints: keep only string fields of a sane
+ * length from whatever the client sent.
+ */
+export function sanitizeDetails(details: unknown): PayerDetails | undefined {
+  if (!details || typeof details !== "object") return undefined;
+  const { name, address } = details as Record<string, unknown>;
+  const clean = (value: unknown) =>
+    typeof value === "string" ? value.slice(0, 500) : undefined;
+  return { name: clean(name), address: clean(address) };
 }
 
 export type PaymentChoice =

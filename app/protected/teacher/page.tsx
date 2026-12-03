@@ -43,7 +43,11 @@ type FamilyParentRow = {
   is_primary: boolean;
   user_id: string | null;
 };
-type StudentFamilyEmbed = { id: string; family_parents: FamilyParentRow[] } | null;
+type StudentFamilyEmbed = {
+  id: string;
+  address: string | null;
+  family_parents: FamilyParentRow[];
+} | null;
 
 export default async function TeacherPage({
   searchParams,
@@ -109,7 +113,7 @@ export default async function TeacherPage({
     supabase
       .from("students")
       .select(
-        "id, first_name, last_name, grade_level, email, phone, user_id, tuition_amount, created_at, family_id, withdrawn_at, families(id, family_parents(id, name, email, phone, is_primary, user_id)), student_class_assignments(class_id)"
+        "id, first_name, last_name, grade_level, email, phone, user_id, tuition_amount, created_at, family_id, withdrawn_at, families(id, address, family_parents(id, name, email, phone, is_primary, user_id)), student_class_assignments(class_id)"
       )
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false }),
@@ -189,6 +193,7 @@ export default async function TeacherPage({
       parentTwoEmail: secondaryParent?.email ?? "",
       parentTwoPhone: secondaryParent?.phone ?? "",
       parentTwoHasAccount: secondaryParent?.user_id != null,
+      familyAddress: familyEmbed?.address ?? "",
       tuitionAmount:
         student.tuition_amount === null || student.tuition_amount === undefined
           ? ""
@@ -200,7 +205,13 @@ export default async function TeacherPage({
 
   const familyMap = new Map<
     string,
-    { id: string; parentNames: string[]; parentEmails: string[]; studentNames: string[] }
+    {
+      id: string;
+      parentNames: string[];
+      parentEmails: string[];
+      studentNames: string[];
+      address: string | null;
+    }
   >();
   for (const student of students ?? []) {
     const familyId = student.family_id;
@@ -212,6 +223,7 @@ export default async function TeacherPage({
         parentNames: parents.map((p) => p.name).filter((n): n is string => Boolean(n)),
         parentEmails: parents.map((p) => p.email).filter((e): e is string => Boolean(e)),
         studentNames: [],
+        address: familyEmbed?.address ?? null,
       });
     }
     familyMap

@@ -16,8 +16,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatEuro } from "@/lib/format-currency";
+import { ADDRESS_MAX_LENGTH, ADDRESS_MIN_LENGTH } from "@/lib/receipt-address";
 import {
   formatPeriod,
+  type PayerDetails,
   type PaymentChoice,
   type PaymentOptions,
 } from "@/lib/viva/payment-options";
@@ -38,7 +40,10 @@ export function PayOnlineDialog({
   defaultOpen = false,
 }: {
   loadOptions: () => Promise<ActionResult<PaymentOptions>>;
-  startPayment: (choice: PaymentChoice) => Promise<ActionResult<{ url: string }>>;
+  startPayment: (
+    choice: PaymentChoice,
+    details?: PayerDetails,
+  ) => Promise<ActionResult<{ url: string }>>;
   triggerLabel?: string;
   defaultOpen?: boolean;
 }) {
@@ -51,6 +56,8 @@ export function PayOnlineDialog({
   const [showCustom, setShowCustom] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isRedirecting, setIsRedirecting] = React.useState(false);
+  const [payerName, setPayerName] = React.useState("");
+  const [payerAddress, setPayerAddress] = React.useState("");
 
   React.useEffect(() => {
     if (!open) return;
@@ -91,9 +98,17 @@ export function PayOnlineDialog({
           ? parsedCustom
           : 0;
 
+  // The receipt must show the customer's name and address (ΠΟΛ.1002), so
+  // whatever the family's file lacks is asked for here.
+  const detailsValid =
+    options !== null &&
+    (!options.needsName || payerName.trim().length > 0) &&
+    (!options.needsAddress || payerAddress.trim().length >= ADDRESS_MIN_LENGTH);
+
   const canPay =
     !isRedirecting &&
     options !== null &&
+    detailsValid &&
     (selected === "balance" ||
       (selected === "prepay" && prepayChoice !== null) ||
       (selected === "custom" && customValid));
@@ -108,7 +123,14 @@ export function PayOnlineDialog({
           : { kind: "custom", amount: parsedCustom };
     setSubmitError(null);
     setIsRedirecting(true);
-    const result = await startPayment(choice);
+    const details: PayerDetails | undefined =
+      options?.needsName || options?.needsAddress
+        ? {
+            name: options.needsName ? payerName.trim() : undefined,
+            address: options.needsAddress ? payerAddress.trim() : undefined,
+          }
+        : undefined;
+    const result = await startPayment(choice, details);
     if (result.success && result.data) {
       // Full-page redirect to Viva's hosted payment page.
       window.location.assign(result.data.url);
@@ -222,6 +244,41 @@ export function PayOnlineDialog({
               >
                 Θέλετε να πληρώσετε άλλο ποσό;
               </button>
+            )}
+
+            {(options.needsName || options.needsAddress) && (
+              <div className="space-y-3 rounded-md border p-3">
+                <p className="text-xs text-muted-foreground">
+                  Η απόδειξη πρέπει να γράφει το ονοματεπώνυμο και τη διεύθυνσή
+                  σας. Τα αποθηκεύουμε για τις επόμενες αποδείξεις.
+                </p>
+                {options.needsName && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pay-payer-name">Ονοματεπώνυμο</Label>
+                    <Input
+                      id="pay-payer-name"
+                      autoComplete="name"
+                      value={payerName}
+                      onChange={(event) => setPayerName(event.target.value)}
+                    />
+                  </div>
+                )}
+                {options.needsAddress && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pay-payer-address">
+                      Διεύθυνση (για την απόδειξη)
+                    </Label>
+                    <Input
+                      id="pay-payer-address"
+                      autoComplete="street-address"
+                      value={payerAddress}
+                      maxLength={ADDRESS_MAX_LENGTH}
+                      onChange={(event) => setPayerAddress(event.target.value)}
+                      placeholder="Οδός αριθμός, ΤΚ Πόλη"
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
             <div className="flex items-center justify-between border-t pt-4">

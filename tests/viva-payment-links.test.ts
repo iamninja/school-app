@@ -108,7 +108,7 @@ describe("payment link actions (no login)", () => {
       success: true,
       data: { balanceDue: 40 },
     });
-    expect(buildPaymentOptions).toHaveBeenCalledWith("family-1");
+    expect(buildPaymentOptions).toHaveBeenCalledWith("family-1", expect.anything());
   });
 
   it("starts a 'link' payment paid for by the primary parent", async () => {
@@ -122,6 +122,14 @@ describe("payment link actions (no login)", () => {
       createdBy: null,
       payer: { name: "Μαρία Παπαδοπούλου", email: "maria@example.test" },
     });
+  });
+
+  it("passes on an address typed on the link page", async () => {
+    useAdmin({ family_id: "family-1" });
+    await startLinkPaymentAction(TOKEN, { kind: "balance" }, { address: "Ερμού 1, 10563 Αθήνα" });
+    expect(startPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ details: { address: "Ερμού 1, 10563 Αθήνα", name: undefined } }),
+    );
   });
 
   it("refuses a revoked link", async () => {

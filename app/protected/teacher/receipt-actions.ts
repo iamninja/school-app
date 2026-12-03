@@ -1,8 +1,11 @@
 "use server";
 
+import * as Sentry from "@sentry/nextjs";
+
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
+import { requireAddress } from "@/lib/receipt-address";
 import { notifyAfterResponse } from "@/lib/push/hooks";
 import { verifyReceiptMark } from "@/lib/mydata/client";
 import { submitReceiptToMyData } from "@/lib/mydata/submit-receipt";
@@ -65,6 +68,9 @@ export async function createReceiptAction(
   if (!recipientName) {
     throw new ExpectedError("Enter who the receipt is for");
   }
+  // ΠΟΛ.1002/2014: a receipt issued without a cash register must show the
+  // customer's address as well as their name.
+  const recipientAddress = requireAddress(input.recipientAddress);
 
   const lineItems = input.lineItems
     .map((item) => ({
@@ -160,7 +166,7 @@ export async function createReceiptAction(
       issue_date: input.issueDate || new Date().toISOString().slice(0, 10),
       recipient_name: recipientName,
       recipient_afm: input.recipientAfm?.trim() || null,
-      recipient_address: input.recipientAddress?.trim() || null,
+      recipient_address: recipientAddress,
       family_id: input.familyId || null,
       total_amount: totalAmount,
       payment_method: paymentMethod,
@@ -191,6 +197,22 @@ export async function createReceiptAction(
 
   if (itemsError) {
     throw itemsError;
+  }
+
+  // Remember the address on the family for its next receipt - only when the
+  // family has none yet, so a one-off address (a separated parent) never
+  // replaces the household's.
+  if (input.saveAddressToFamily && input.familyId) {
+    const { error: familyError } = await supabase
+      .from("families")
+      .update({ address: recipientAddress })
+      .eq("id", input.familyId)
+      .is("address", null);
+    // The receipt is already issued; a failed convenience save must not
+    // make it look like it wasn't.
+    if (familyError) {
+      Sentry.captureException(familyError, { tags: { area: "receipt-address" } });
+    }
   }
 
   // The family's parents hear a receipt exists - never its amount, which

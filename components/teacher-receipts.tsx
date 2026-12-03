@@ -59,6 +59,8 @@ type FamilyOption = {
   id: string;
   parentNames: string[];
   studentNames: string[];
+  /** Household address for receipts; null/absent until known. */
+  address?: string | null;
 };
 
 type LineDraft = { description: string; amount: string };
@@ -75,6 +77,7 @@ export function TeacherReceipts({
   business,
   prefill = null,
   onPrefillConsumed,
+  onFamilyAddressSaved,
 }: {
   initialReceipts: Receipt[];
   families: FamilyOption[];
@@ -84,6 +87,9 @@ export function TeacherReceipts({
   // pre-filled instead of the teacher re-entering the same details.
   prefill?: ReceiptPrefill | null;
   onPrefillConsumed?: () => void;
+  // A receipt stored its address on a family that had none, so the
+  // family list (owned by the dashboard) can pick it up.
+  onFamilyAddressSaved?: (familyId: string, address: string) => void;
 }) {
   const [receipts, setReceipts] = React.useState(initialReceipts);
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
@@ -97,6 +103,7 @@ export function TeacherReceipts({
   const [recipientName, setRecipientName] = React.useState("");
   const [recipientAfm, setRecipientAfm] = React.useState("");
   const [recipientAddress, setRecipientAddress] = React.useState("");
+  const [saveAddressToFamily, setSaveAddressToFamily] = React.useState(true);
   const [issueDate, setIssueDate] = React.useState(() =>
     new Date().toISOString().slice(0, 10),
   );
@@ -224,6 +231,7 @@ export function TeacherReceipts({
     setRecipientName("");
     setRecipientAfm("");
     setRecipientAddress("");
+    setSaveAddressToFamily(true);
     setIssueDate(new Date().toISOString().slice(0, 10));
     setNotes("");
     setPaymentMethod(3);
@@ -244,6 +252,10 @@ export function TeacherReceipts({
     const family = families.find((item) => item.id === nextFamilyId);
     if (family && family.parentNames.length > 0) {
       setRecipientName(family.parentNames[0]);
+    }
+    if (family) {
+      // Another family's address must never carry over to this one.
+      setRecipientAddress(family.address ?? "");
     }
     if (!nextFamilyId) {
       // Coverage needs a family; there is nothing to cover without one.
@@ -270,10 +282,22 @@ export function TeacherReceipts({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
+  // The picked family has no address on file yet, so this receipt's
+  // address can become the family's.
+  const familyNeedsAddress = Boolean(
+    familyId && !families.find((item) => item.id === familyId)?.address,
+  );
+
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
     if (cashBlocked) {
       toast.error(CASH_LIMIT_MESSAGE);
+      return;
+    }
+    if (!recipientName.trim() || !recipientAddress.trim()) {
+      toast.error("Enter the customer's name and address", {
+        description: "Every receipt must show both (ΠΟΛ.1002/2014).",
+      });
       return;
     }
     const covering = coversEnabled && familyId && coversStart && coversEnd;
@@ -296,6 +320,7 @@ export function TeacherReceipts({
         recipientAfm,
         recipientAddress,
         familyId: familyId || null,
+        saveAddressToFamily: familyNeedsAddress && saveAddressToFamily,
         notes: [notes.trim(), coverageNote].filter(Boolean).join(" — "),
         paymentMethod,
         countsTowardBalance,
@@ -308,6 +333,9 @@ export function TeacherReceipts({
         })),
       });
       setReceipts((prev) => [created, ...prev]);
+      if (familyNeedsAddress && saveAddressToFamily && familyId) {
+        onFamilyAddressSaved?.(familyId, recipientAddress.trim());
+      }
       resetForm();
       setIsCreateOpen(false);
       setViewing(created);
@@ -857,12 +885,24 @@ export function TeacherReceipts({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="receipt-address">Address (optional)</Label>
+              <Label htmlFor="receipt-address">Address</Label>
               <Input
                 id="receipt-address"
                 value={recipientAddress}
                 onChange={(event) => setRecipientAddress(event.target.value)}
+                placeholder="Οδός αριθμός, ΤΚ Πόλη"
+                maxLength={200}
               />
+              {familyNeedsAddress ? (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={saveAddressToFamily}
+                    onChange={(event) => setSaveAddressToFamily(event.target.checked)}
+                  />
+                  This family has no address yet - save it for their next receipts
+                </label>
+              ) : null}
             </div>
 
             <div className="space-y-2">

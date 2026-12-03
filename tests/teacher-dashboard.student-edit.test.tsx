@@ -192,6 +192,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoEmail: "",
       parentTwoPhone: "",
       tuitionAmount: "500",
+      familyAddress: "",
       billingWarning: null,
     });
 
@@ -217,6 +218,51 @@ describe("TeacherDashboard student detail - edit", () => {
     expect(await screen.findByText(/maya carterson/i)).toBeInTheDocument();
   });
 
+  it("edits the family's address, the one printed on receipts", async () => {
+    const user = userEvent.setup();
+    const updateStudentAction = vi.mocked(actions.updateStudentAction);
+    updateStudentAction.mockResolvedValue({
+      id: "student-1",
+      familyId: "family-1",
+      firstName: "Maya",
+      lastName: "Carter",
+      gradeLevel: "10",
+      email: "maya@example.com",
+      phone: "",
+      parentName: "Jordan Carter",
+      parentEmail: "parent@example.com",
+      parentPhone: "(555) 123-4567",
+      parentTwoName: "",
+      parentTwoEmail: "",
+      parentTwoPhone: "",
+      tuitionAmount: "500",
+      familyAddress: "Ερμού 1, 10563 Αθήνα",
+      billingWarning: null,
+    });
+
+    await openMayaDetail(user);
+    await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(
+      within(dialog).getByLabelText(/family address/i),
+      "  Ερμού 1, 10563 Αθήνα ",
+    );
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+
+    await waitFor(() => {
+      expect(updateStudentAction).toHaveBeenCalledWith(
+        expect.objectContaining({ familyAddress: "Ερμού 1, 10563 Αθήνα" }),
+      );
+    });
+
+    // Reopening the form shows the saved address.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
+    expect(within(screen.getByRole("dialog")).getByLabelText(/family address/i)).toHaveValue(
+      "Ερμού 1, 10563 Αθήνα",
+    );
+  });
+
   it("edits a student's own phone number", async () => {
     const user = userEvent.setup();
     const updateStudentAction = vi.mocked(actions.updateStudentAction);
@@ -235,6 +281,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoEmail: "",
       parentTwoPhone: "",
       tuitionAmount: "420",
+      familyAddress: "",
       billingWarning: null,
     });
 
@@ -277,6 +324,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoEmail: "jamie@example.com",
       parentTwoPhone: "(555) 999-1111",
       tuitionAmount: "450",
+      familyAddress: "",
       billingWarning: null,
     });
 
@@ -339,6 +387,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoEmail: "",
       parentTwoPhone: "",
       tuitionAmount: "420",
+      familyAddress: "",
       billingWarning: null,
     });
 

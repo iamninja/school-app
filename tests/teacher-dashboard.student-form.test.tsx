@@ -222,6 +222,7 @@ describe("TeacherDashboard student form", () => {
       parentTwoPhone: "",
       tuitionAmount: "420",
       assignedClassIds: [],
+      familyAddress: "",
       billingWarning: null,
     });
 
@@ -268,6 +269,7 @@ describe("TeacherDashboard student form", () => {
       parentTwoPhone: "",
       tuitionAmount: "420",
       assignedClassIds: [],
+      familyAddress: "",
       billingWarning: null,
     });
 
@@ -504,6 +506,7 @@ describe("TeacherDashboard student form", () => {
       parentTwoPhone: "",
       tuitionAmount: "420",
       assignedClassIds: [],
+      familyAddress: "",
       billingWarning: null,
     });
 
@@ -592,6 +595,7 @@ describe("TeacherDashboard student form", () => {
       parentTwoPhone: undefined,
       tuitionAmount: "",
       assignedClassIds: [],
+      familyAddress: "",
       billingWarning: null,
     });
 
