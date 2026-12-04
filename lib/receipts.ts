@@ -11,6 +11,8 @@ import type { Receipt, ReceiptLineItem } from "@/lib/types/database";
 export const RECEIPT_COLUMNS =
   "id, series, receipt_number, issue_date, recipient_name, recipient_afm, recipient_address, family_id, total_amount, vat_category, payment_method, notes, mydata_status, mydata_mark, mydata_uid, mydata_error, mydata_submitted_at, mydata_environment, mydata_last_verified_at, mydata_last_verified_ok, mydata_warning, emailed_at, created_at, counts_toward_balance, covers_period_start, covers_period_end, covers_agreed_amount";
 
+const LINE_ITEM_CHUNK = 100;
+
 export async function attachLineItems(
   supabase: SupabaseClient,
   receipts: Omit<Receipt, "lineItems">[],
@@ -19,18 +21,27 @@ export async function attachLineItems(
     return [];
   }
 
-  const { data: items, error } = await supabase
-    .from("receipt_line_items")
-    .select("id, receipt_id, student_id, description, amount, order_index")
-    .in(
-      "receipt_id",
-      receipts.map((receipt) => receipt.id),
-    )
-    .order("order_index", { ascending: true });
-
-  if (error) {
-    throw error;
+  // In chunks: every id goes into the request URL, which gets too long at a
+  // few hundred receipts; a chunk also stays well under the 1000-row cap.
+  const ids = receipts.map((receipt) => receipt.id);
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += LINE_ITEM_CHUNK) {
+    chunks.push(ids.slice(i, i + LINE_ITEM_CHUNK));
   }
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      supabase
+        .from("receipt_line_items")
+        .select("id, receipt_id, student_id, description, amount, order_index")
+        .in("receipt_id", chunk)
+        .order("order_index", { ascending: true }),
+    ),
+  );
+  const failed = results.find((result) => result.error);
+  if (failed?.error) {
+    throw failed.error;
+  }
+  const items = results.flatMap((result) => result.data ?? []);
 
   const byReceipt = new Map<string, ReceiptLineItem[]>();
   for (const item of items ?? []) {

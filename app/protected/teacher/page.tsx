@@ -4,6 +4,9 @@ import { userAgent } from "next/server";
 
 import { TeacherDashboard } from "@/components/teacher-dashboard";
 import { createClient } from "@/lib/supabase/server";
+import { selectAllResult } from "@/lib/supabase/select-all";
+import type { AttendanceStatus } from "@/lib/attendance-records";
+import type { AttendanceRecord, CalendarEvent } from "@/lib/types/database";
 import { getBusinessSettingsAction } from "@/app/protected/teacher/business-settings-actions";
 import { getAppSettingsAction } from "@/app/protected/teacher/app-settings-actions";
 import { listReceiptsAction } from "@/app/protected/teacher/receipt-actions";
@@ -118,26 +121,35 @@ export default async function TeacherPage({
       )
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false }),
-    supabase
-      .from("attendance_records")
-      .select("student_id, class_id, class_name, attendance_date, status")
-      .eq("teacher_id", user.id)
-      .order("attendance_date", { ascending: false }),
+    // Paged: PostgREST silently stops at 1000 rows, and attendance passes
+    // that within a school year.
+    selectAllResult<Pick<AttendanceRecord, "student_id" | "class_id" | "class_name" | "attendance_date"> & { status: AttendanceStatus }>((from, to) =>
+      supabase
+        .from("attendance_records")
+        .select("student_id, class_id, class_name, attendance_date, status")
+        .eq("teacher_id", user.id)
+        .order("attendance_date", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
     supabase
       .from("quizzes")
       .select("id, title, description, time_limit_minutes, created_at")
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false }),
-    // Unbounded, same deliberate v1 call as attendance_records above - a
-    // handful of exceptions a month for one teacher. Revisit with a
-    // .gte("event_date", ...) window if this ever grows large.
-    supabase
-      .from("calendar_events")
-      .select(
-        "id, event_type, event_date, start_time, end_time, class_id, class_name, student_id, student_name, contact_name, contact_phone, title, notes, cancellation_reason, closure_id, closure_from, closure_to, created_at"
-      )
-      .eq("teacher_id", user.id)
-      .order("event_date", { ascending: true }),
+    // Paged like attendance: sorted ascending, so past the row cap the
+    // newest events would be the ones dropped.
+    selectAllResult<CalendarEvent>((from, to) =>
+      supabase
+        .from("calendar_events")
+        .select(
+          "id, event_type, event_date, start_time, end_time, class_id, class_name, student_id, student_name, contact_name, contact_phone, title, notes, cancellation_reason, closure_id, closure_from, closure_to, created_at",
+        )
+        .eq("teacher_id", user.id)
+        .order("event_date", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
   ]);
 
   const loadErrors = [
@@ -261,12 +273,16 @@ export default async function TeacherPage({
 
     const [{ data: questionRows }, { data: assignmentRows }, { data: attemptRows }] =
       await Promise.all([
-        supabase.from("quiz_questions").select("quiz_id").in("quiz_id", quizIds),
+        selectAllResult<{ quiz_id: string }>((from, to) =>
+          supabase.from("quiz_questions").select("quiz_id").in("quiz_id", quizIds).order("id").range(from, to),
+        ),
         supabase
           .from("quiz_assignments")
           .select("quiz_id, class_id, shuffle_questions, max_attempts, due_date")
           .in("quiz_id", quizIds),
-        supabase.from("quiz_attempts").select("quiz_id").in("quiz_id", quizIds),
+        selectAllResult<{ quiz_id: string }>((from, to) =>
+          supabase.from("quiz_attempts").select("quiz_id").in("quiz_id", quizIds).order("id").range(from, to),
+        ),
       ]);
 
     for (const row of questionRows ?? []) {

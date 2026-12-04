@@ -20,6 +20,7 @@ import type {
   Receipt,
   ReceiptCoveragePreview,
 } from "@/lib/types/database";
+import { selectAll } from "@/lib/supabase/select-all";
 
 const DEFAULT_SERIES = "Α";
 
@@ -44,18 +45,19 @@ async function requireTeacherSession() {
 export async function listReceiptsAction(): Promise<Receipt[]> {
   const supabase = await requireTeacherSession();
 
-  const { data, error } = await supabase
-    .from("receipts")
-    .select(RECEIPT_COLUMNS)
-    .order("receipt_number", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
+  // Paged: PostgREST silently stops at 1000 rows.
+  const data = await selectAll((from, to) =>
+    supabase
+      .from("receipts")
+      .select(RECEIPT_COLUMNS)
+      .order("receipt_number", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 
   return attachLineItems(
     supabase,
-    (data ?? []) as unknown as Omit<Receipt, "lineItems">[],
+    data as unknown as Omit<Receipt, "lineItems">[],
   );
 }
 
