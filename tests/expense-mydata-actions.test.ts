@@ -3,21 +3,31 @@ import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
 import { requestTransmittedDocs } from "@/lib/mydata/client";
+import { cancelExpenseDocument, submitExpenseDocument } from "@/lib/mydata/submit-expense";
 import {
+  cancelExpenseDocumentAction,
   deleteExpenseDocumentAction,
   importExpensesFromMyDataAction,
+  sendExpenseDocumentAction,
   listExpenseMonthsAction,
   saveExpenseDraftAction,
   skipExpenseMonthAction,
   updateRecurringExpenseAction,
 } from "@/app/protected/teacher/expense-mydata-actions";
-import { periodFromAa, planExpenseImport, type FoundExpenseDocument } from "@/lib/mydata/expense-import";
+import { parseExpenseLines, periodFromAa, planExpenseImport, type FoundExpenseDocument } from "@/lib/mydata/expense-import";
 import type { MyDataExpenseDocument, RecurringExpense } from "@/lib/types/database";
 import { createMockSupabaseClient } from "./support/mock-supabase";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/auth/require-teacher", () => ({ requireTeacher: vi.fn() }));
-vi.mock("@/lib/mydata/client", () => ({ requestTransmittedDocs: vi.fn() }));
+vi.mock("@/lib/mydata/client", () => ({
+  requestTransmittedDocs: vi.fn(),
+  getActiveMyDataEnvironment: vi.fn(async () => "sandbox"),
+}));
+vi.mock("@/lib/mydata/submit-expense", () => ({
+  submitExpenseDocument: vi.fn(),
+  cancelExpenseDocument: vi.fn(),
+}));
 
 const rent: RecurringExpense = {
   id: "rent",
@@ -55,6 +65,7 @@ function doc(overrides: Partial<MyDataExpenseDocument>): MyDataExpenseDocument {
     cancellation_mark: null,
     submitted_at: null,
     imported: false,
+    lines: [],
     ...overrides,
   };
 }
@@ -107,7 +118,7 @@ describe("planExpenseImport", () => {
     );
     expect(plan.alreadyOnFile).toBe(1);
     expect(plan.ignored).toBe(1);
-    expect(plan.changes.map((c) => c.values.seq)).toEqual([1, 2]);
+    expect(plan.changes.map((c) => (c.values as Record<string, unknown>).seq)).toEqual([1, 2]);
     expect(plan.changes.map((c) => (c.values as Record<string, unknown>).mark)).toEqual(["400000000000004", "400000000000003"]);
   });
 
@@ -132,7 +143,7 @@ describe("planExpenseImport", () => {
       [rent],
       [],
     );
-    expect(plan.changes.map((c) => [c.values.period, c.values.seq])).toEqual([
+    expect(plan.changes.map((c) => [(c.values as Record<string, unknown>).period, (c.values as Record<string, unknown>).seq])).toEqual([
       ["2026-08-01", 2],
       ["2026-10-01", 1],
     ]);
@@ -167,6 +178,59 @@ describe("planExpenseImport", () => {
     );
     expect(plan.changes).toEqual([]);
     expect(plan.alreadyOnFile).toBe(1);
+  });
+
+  const rentXml = (first: string, second: string) => `<invoice>
+      <invoiceDetails>
+        <lineNumber>1</lineNumber>
+        <netValue>230</netValue>
+        <lineComments>${first}</lineComments>
+        <expensesClassification>
+          <ecls:classificationType>E3_585_014</ecls:classificationType>
+          <ecls:amount>230.00</ecls:amount>
+        </expensesClassification>
+      </invoiceDetails>
+      <invoiceDetails>
+        <lineNumber>2</lineNumber>
+        <netValue>8.28</netValue>
+        <lineComments>${second}</lineComments>
+        <expensesClassification>
+          <ecls:classificationType>E3_585_016</ecls:classificationType>
+          <ecls:amount>8.28</ecls:amount>
+        </expensesClassification>
+      </invoiceDetails>
+      <invoiceSummary><expensesClassification><ecls:classificationType>E3_585_014</ecls:classificationType></expensesClassification></invoiceSummary>
+    </invoice>`;
+
+  it("reads each line's amount, E3 code and label from the document's XML", () => {
+    expect(parseExpenseLines(rentXml("Ενοίκιο Οκτωβρίου - REF1", "Χαρτόσημο - REF1"), rent)).toEqual([
+      { label: "Ενοίκιο", e3_code: "E3_585_014", amount: 230 },
+      { label: "Χαρτόσημο", e3_code: "E3_585_016", amount: 8.28 },
+    ]);
+    // A comment that is only a bank reference falls back to the expense's label.
+    expect(parseExpenseLines(rentXml("REF1", "REF1"), rent).map((l) => l.label)).toEqual(["Ενοίκιο", "Λοιπά"]);
+    expect(
+      parseExpenseLines(rentXml("Κοινόχρηστα Αυγούστου 2026 - EB1", "x"), rent)[0].label,
+    ).toBe("Κοινόχρηστα");
+  });
+
+  it("stores the lines on new rows and fills them on rows already on file", () => {
+    const xml = rentXml("Ενοίκιο Οκτωβρίου - REF1", "Χαρτόσημο - REF1");
+    const fresh = planExpenseImport([found({ rawXml: xml })], [rent], []);
+    expect(fresh.changes[0].values).toMatchObject({ lines: [expect.objectContaining({ amount: 230 }), expect.objectContaining({ amount: 8.28 })] });
+
+    const onFile = planExpenseImport(
+      [found({ rawXml: xml, aa: "202608" })],
+      [rent],
+      [doc({ status: "sent", mark: "400000000000001", aa: "202608" })],
+    );
+    expect(onFile.changes).toEqual([{ kind: "fill", id: "doc-1", values: { lines: expect.any(Array) } }]);
+  });
+
+  it("takes an empty counterpart ΑΦΜ from the issuer, and leaves a set one alone", () => {
+    const withIssuer = found({ issuerVatNumber: "111111111" });
+    expect(planExpenseImport([withIssuer], [rent], []).issuers).toEqual([{ id: "rent", counterpartAfm: "111111111" }]);
+    expect(planExpenseImport([withIssuer], [{ ...rent, counterpart_afm: "111111111" }], []).issuers).toEqual([]);
   });
 
   it("imports a cancelled document as cancelled", () => {
@@ -204,9 +268,29 @@ describe("recurring expense actions", () => {
     vi.mocked(createClient).mockResolvedValue(
       createMockSupabaseClient({ mydata_expense_documents: { data: null, error: null } }) as never,
     );
-    const base = { recurringExpenseId: "rent", period: "2026-08-01", amount: 400, paymentDate: "2026-08-03" };
+    const base = { recurringExpenseId: "rent", period: "2026-08-01", lines: [{ label: "Ενοίκιο", e3Code: "E3_585_014", amount: 400 }], paymentDate: "2026-08-03" };
     await expect(saveExpenseDraftAction({ ...base, proofUrl: "http://drive.google.com/x" })).rejects.toThrow(ExpectedError);
     await expect(saveExpenseDraftAction({ ...base, proofUrl: "javascript:alert(1)" })).rejects.toThrow(ExpectedError);
+  });
+
+  it("check the lines and refuse a payment date in the future", async () => {
+    vi.mocked(createClient).mockResolvedValue(
+      createMockSupabaseClient({ mydata_expense_documents: { data: null, error: null } }) as never,
+    );
+    const base = { recurringExpenseId: "rent", period: "2026-08-01", paymentDate: "2026-08-03" };
+    await expect(saveExpenseDraftAction({ ...base, lines: [] })).rejects.toThrow("at least one line");
+    await expect(
+      saveExpenseDraftAction({ ...base, lines: [{ label: "Ενοίκιο", e3Code: "E3_999_999", amount: 1 }] }),
+    ).rejects.toThrow("E3 code");
+    await expect(
+      saveExpenseDraftAction({ ...base, lines: [{ label: " ", e3Code: "E3_585_014", amount: 1 }] }),
+    ).rejects.toThrow("description");
+    await expect(
+      saveExpenseDraftAction({ ...base, lines: [{ label: "Ενοίκιο", e3Code: "E3_585_014", amount: 0 }] }),
+    ).rejects.toThrow("greater than zero");
+    await expect(
+      saveExpenseDraftAction({ ...base, paymentDate: "2099-01-01", lines: [{ label: "Ενοίκιο", e3Code: "E3_585_014", amount: 1 }] }),
+    ).rejects.toThrow("future");
   });
 
   it("save a draft with the cleaned-up fields", async () => {
@@ -220,14 +304,27 @@ describe("recurring expense actions", () => {
     await saveExpenseDraftAction({
       recurringExpenseId: "rent",
       period: "2026-08-01",
-      amount: 400.004,
+      lines: [
+        { label: " Ενοίκιο ", e3Code: "E3_585_014", amount: 230.004 },
+        { label: "Χαρτόσημο", e3Code: "E3_585_016", amount: 8.28 },
+      ],
       paymentDate: "2026-08-03",
       proofReference: "  REF1 ",
       proofUrl: " https://drive.google.com/x ",
     });
     const builder = client.from.mock.results[1].value;
     expect(builder.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "draft", amount: 400, proof_reference: "REF1", proof_url: "https://drive.google.com/x", seq: 1 }),
+      expect.objectContaining({
+        status: "draft",
+        amount: 238.28,
+        lines: [
+          { label: "Ενοίκιο", e3_code: "E3_585_014", amount: 230 },
+          { label: "Χαρτόσημο", e3_code: "E3_585_016", amount: 8.28 },
+        ],
+        proof_reference: "REF1",
+        proof_url: "https://drive.google.com/x",
+        seq: 1,
+      }),
     );
   });
 
@@ -239,7 +336,12 @@ describe("recurring expense actions", () => {
     );
     await expect(skipExpenseMonthAction("rent", "2026-08-01")).rejects.toThrow(/already in myDATA/);
     await expect(
-      saveExpenseDraftAction({ recurringExpenseId: "rent", period: "2026-08-01", amount: 1, paymentDate: "2026-08-03" }),
+      saveExpenseDraftAction({
+        recurringExpenseId: "rent",
+        period: "2026-08-01",
+        lines: [{ label: "Ενοίκιο", e3Code: "E3_585_014", amount: 1 }],
+        paymentDate: "2026-08-03",
+      }),
     ).rejects.toThrow(/already in myDATA/);
     await expect(deleteExpenseDocumentAction("doc-1")).rejects.toThrow(/already in myDATA/);
   });
@@ -316,5 +418,29 @@ describe("recurring expense actions", () => {
       expect.objectContaining({ seq: 99 }),
       expect.objectContaining({ period: "2026-08-01", seq: 1 }),
     ]);
+  });
+
+  it("send returns AADE's rejection with the reloaded months, and the environment", async () => {
+    vi.mocked(createClient).mockResolvedValue(
+      createMockSupabaseClient({
+        recurring_expenses: { data: [rent], error: null },
+        mydata_expense_documents: { data: [doc({ status: "failed", error: "rejected" })], error: null },
+      }) as never,
+    );
+    vi.mocked(submitExpenseDocument).mockRejectedValue(new ExpectedError("myDATA rejected the receipt: bad"));
+    const result = await sendExpenseDocumentAction("doc-1");
+    expect(result.error).toBe("myDATA rejected the receipt: bad");
+    expect(result.data.documents[0].status).toBe("failed");
+    expect(result.data.environment).toBe("sandbox");
+  });
+
+  it("send and cancel are teacher-only, and an unexpected error is not swallowed", async () => {
+    vi.mocked(createClient).mockResolvedValue(createMockSupabaseClient({}) as never);
+    vi.mocked(submitExpenseDocument).mockRejectedValue(new Error("boom"));
+    await expect(sendExpenseDocumentAction("doc-1")).rejects.toThrow("boom");
+    vi.mocked(requireTeacher).mockRejectedValue(new Error("Forbidden"));
+    await expect(sendExpenseDocumentAction("doc-1")).rejects.toThrow("Forbidden");
+    await expect(cancelExpenseDocumentAction("doc-1")).rejects.toThrow("Forbidden");
+    expect(cancelExpenseDocument).not.toHaveBeenCalled();
   });
 });

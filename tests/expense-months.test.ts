@@ -57,6 +57,7 @@ function doc(
     cancellation_mark: null,
     submitted_at: null,
     imported: false,
+    lines: [],
   };
 }
 

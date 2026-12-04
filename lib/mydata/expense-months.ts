@@ -133,3 +133,10 @@ export function documentAa(period: string, seq: number): string {
   const base = period.slice(0, 7).replace("-", "");
   return seq <= 1 ? base : `${base}${String(seq).padStart(2, "0")}`;
 }
+
+/**
+ * E3 codes a recurring expense line may use: rent (E3_585_014), χαρτόσημο
+ * and κοινόχρηστα (E3_585_016), e-ΕΦΚΑ contributions (E3_585_007), as in
+ * the documents entered by hand in myAADE.
+ */
+export const EXPENSE_E3_CODES = ["E3_585_014", "E3_585_016", "E3_585_007"] as const;
