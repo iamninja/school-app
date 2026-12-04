@@ -1,4 +1,5 @@
 import type {
+  ExpenseDocumentLine,
   MyDataExpenseDocument,
   RecurringExpense,
 } from "@/lib/types/database";
@@ -17,7 +18,13 @@ import type {
  * skipped or a failed one, keeping its proof details) or else becomes a
  * new row (seq NN from the AA when free, else the next free seq). A MARK
  * already on file isn't imported again, but a document on file under a
- * different month than its AA gives is moved there.
+ * different month than its AA gives is moved there, and one stored
+ * without its lines gets them.
+ *
+ * Each document's lines (amount, E3 code, label) are read from its XML, so
+ * the next draft can start from them (rent is two lines: the rent and its
+ * χαρτόσημο). The other party's ΑΦΜ (landlord, e-ΕΦΚΑ) is the document's
+ * issuer, and fills an expense's empty counterpart_afm.
  */
 
 export interface FoundExpenseDocument {
@@ -30,6 +37,8 @@ export interface FoundExpenseDocument {
   series: string | null;
   aa: string | null;
   cancelledByMark: string | null;
+  /** The other party (landlord, e-ΕΦΚΑ); absent for κοινόχρηστα. */
+  issuerVatNumber?: string | null;
   rawXml: string;
 }
 
@@ -37,7 +46,9 @@ export type ImportChange =
   | { kind: "update"; id: string; values: Record<string, unknown> }
   | { kind: "insert"; values: Record<string, unknown> }
   /** A document already on file, filed under the wrong month. */
-  | { kind: "move"; id: string; values: { period: string; seq: number } };
+  | { kind: "move"; id: string; values: { period: string; seq: number } }
+  /** A document already on file, stored before lines were kept. */
+  | { kind: "fill"; id: string; values: { lines: ExpenseDocumentLine[] } };
 
 export interface ImportPlan {
   changes: ImportChange[];
@@ -45,6 +56,57 @@ export interface ImportPlan {
   ignored: number;
   /** Found documents whose MARK is already on file (moved ones included). */
   alreadyOnFile: number;
+  /** Expenses with no counterpart ΑΦΜ yet, and the issuer ΑΦΜ found for them. */
+  issuers: { id: string; counterpartAfm: string }[];
+}
+
+const MONTHS_GENITIVE =
+  "Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αυγούστου|Σεπτεμβρίου|Οκτωβρίου|Νοεμβρίου|Δεκεμβρίου";
+
+function xmlText(value: string): string {
+  return value
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .trim();
+}
+
+function tagValue(xml: string, tag: string): string | null {
+  const match = xml.match(new RegExp(`<(?:[A-Za-z0-9]+:)?${tag}>([^<]*)</(?:[A-Za-z0-9]+:)?${tag}>`));
+  return match ? xmlText(match[1]) : null;
+}
+
+/**
+ * The label a line's comment gives ("Ενοίκιο Οκτωβρίου - REF…" →
+ * "Ενοίκιο"), or null when the comment is only a bank reference.
+ */
+function labelFromComment(comment: string | null): string | null {
+  if (!comment) return null;
+  const [head] = comment.split(" - ");
+  if (!comment.includes(" - ") && !/\s/.test(head)) return null;
+  const label = head
+    .replace(new RegExp(`\\s*(${MONTHS_GENITIVE})(\\s+\\d{4})?\\s*$`), "")
+    .trim();
+  return label || null;
+}
+
+/** The invoiceDetails lines of one document's XML (RequestTransmittedDocs). */
+export function parseExpenseLines(
+  rawXml: string,
+  expense: Pick<RecurringExpense, "label" | "e3_code">,
+): ExpenseDocumentLine[] {
+  const blocks = rawXml.match(/<invoiceDetails>[\s\S]*?<\/invoiceDetails>/g) ?? [];
+  return blocks.flatMap((block) => {
+    const amount = Number(tagValue(block, "netValue"));
+    const e3Code = tagValue(block, "classificationType");
+    if (!Number.isFinite(amount) || amount <= 0 || !e3Code) return [];
+    const label =
+      labelFromComment(tagValue(block, "lineComments")) ??
+      (e3Code === expense.e3_code ? expense.label : "Λοιπά");
+    return [{ label, e3_code: e3Code, amount: Math.round(amount * 100) / 100 }];
+  });
 }
 
 /**
@@ -80,6 +142,7 @@ export function planExpenseImport(
   const changes: ImportChange[] = [];
   let ignored = 0;
   let alreadyOnFile = 0;
+  const issuers = new Map<string, string>();
 
   // Documents on file first, so their moves free up seqs before new ones
   // are placed; then by AA and issue date.
@@ -102,6 +165,12 @@ export function planExpenseImport(
       continue;
     }
     const month = documentMonth({ aa: doc.aa, issueDate: doc.issueDate });
+    const lines = parseExpenseLines(doc.rawXml, expense);
+    const issuer = (doc.issuerVatNumber ?? "").trim();
+    if (!expense.counterpart_afm && /^\d{9}$/.test(issuer) && !issuers.has(expense.id)) {
+      issuers.set(expense.id, issuer);
+    }
+
     const onFile = byMark.get(doc.mark);
     if (onFile) {
       alreadyOnFile += 1;
@@ -109,6 +178,10 @@ export function planExpenseImport(
         const seq = pickSeq(seqsTaken(expense.id, month.period, onFile.id), month.seq);
         changes.push({ kind: "move", id: onFile.id, values: { period: month.period, seq } });
         Object.assign(onFile, { period: month.period, seq });
+      }
+      if ((onFile.lines ?? []).length === 0 && lines.length > 0 && !onFile.id.startsWith("new-")) {
+        changes.push({ kind: "fill", id: onFile.id, values: { lines } });
+        onFile.lines = lines;
       }
       continue;
     }
@@ -127,6 +200,7 @@ export function planExpenseImport(
       raw_response: doc.rawXml.slice(0, 20000),
       cancellation_mark: doc.cancelledByMark,
       imported: true,
+      lines,
     };
 
     const monthRows = rows
@@ -150,5 +224,10 @@ export function planExpenseImport(
     }
   }
 
-  return { changes, ignored, alreadyOnFile };
+  return {
+    changes,
+    ignored,
+    alreadyOnFile,
+    issuers: [...issuers].map(([id, counterpartAfm]) => ({ id, counterpartAfm })),
+  };
 }
