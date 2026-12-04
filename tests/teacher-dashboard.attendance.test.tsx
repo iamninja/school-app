@@ -47,7 +47,6 @@ describe("TeacherDashboard attendance validation", () => {
     parentTwoEmail: "",
     parentTwoPhone: "",
     tuitionAmount: "420",
-    tuitionStatus: "current" as const,
     assignedClassIds: ["class-1"],
   };
 
@@ -64,7 +63,6 @@ describe("TeacherDashboard attendance validation", () => {
     parentTwoEmail: "",
     parentTwoPhone: "",
     tuitionAmount: "420",
-    tuitionStatus: "current" as const,
     assignedClassIds: ["class-2"], // Different class
   };
 
@@ -308,7 +306,6 @@ describe("TeacherDashboard attendance validation", () => {
       parentTwoEmail: "",
       parentTwoPhone: "",
       tuitionAmount: "420",
-      tuitionStatus: "current" as const,
       assignedClassIds: ["class-1", "class-2"],
     };
 

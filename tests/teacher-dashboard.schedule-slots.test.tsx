@@ -108,7 +108,6 @@ describe("TeacherDashboard schedule slots - split hours", () => {
     parentTwoEmail: "",
     parentTwoPhone: "",
     tuitionAmount: "100",
-    tuitionStatus: "current" as const,
     assignedClassIds: ["class-1"],
   });
   const baseProps = {

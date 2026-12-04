@@ -22,7 +22,6 @@ export interface Student {
   grade_level: string | null;
   email: string | null;
   tuition_amount: number | null;
-  tuition_status: string;
   user_id: string | null;
   teacher_id: string | null;
   family_id: string;
