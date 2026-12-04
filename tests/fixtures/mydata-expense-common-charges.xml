@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<InvoicesDoc xmlns="http://www.aade.gr/myDATA/invoice/v1.0" xmlns:ecls="https://www.aade.gr/myDATA/expensesClassificaton/v1.0">
+  <invoice>
+    <counterpart>
+      <vatNumber>123456789</vatNumber>
+      <country>GR</country>
+      <branch>0</branch>
+    </counterpart>
+    <invoiceHeader>
+      <series>123456789</series>
+      <aa>202610</aa>
+      <issueDate>2026-10-05</issueDate>
+      <invoiceType>13.3</invoiceType>
+      <currency>EUR</currency>
+    </invoiceHeader>
+    <invoiceDetails>
+      <lineNumber>1</lineNumber>
+      <netValue>45.50</netValue>
+      <vatCategory>8</vatCategory>
+      <vatAmount>0.00</vatAmount>
+      <lineComments>Κοινόχρηστα Οκτωβρίου 2026 - REF456</lineComments>
+      <expensesClassification>
+        <ecls:classificationType>E3_585_016</ecls:classificationType>
+        <ecls:classificationCategory>category2_5</ecls:classificationCategory>
+        <ecls:amount>45.50</ecls:amount>
+        <ecls:id>1</ecls:id>
+      </expensesClassification>
+    </invoiceDetails>
+    <invoiceSummary>
+      <totalNetValue>45.50</totalNetValue>
+      <totalVatAmount>0.00</totalVatAmount>
+      <totalWithheldAmount>0.00</totalWithheldAmount>
+      <totalFeesAmount>0.00</totalFeesAmount>
+      <totalStampDutyAmount>0.00</totalStampDutyAmount>
+      <totalOtherTaxesAmount>0.00</totalOtherTaxesAmount>
+      <totalDeductionsAmount>0.00</totalDeductionsAmount>
+      <totalGrossValue>45.50</totalGrossValue>
+      <expensesClassification>
+        <ecls:classificationType>E3_585_016</ecls:classificationType>
+        <ecls:classificationCategory>category2_5</ecls:classificationCategory>
+        <ecls:amount>45.50</ecls:amount>
+      </expensesClassification>
+    </invoiceSummary>
+  </invoice>
+</InvoicesDoc>

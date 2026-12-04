@@ -17,7 +17,7 @@ import type { BusinessProfile, Receipt } from "@/lib/types/database";
 // Namespaces are copied verbatim from the XSDs. Note the asymmetry: the
 // invoice namespace is http, the classification one is https AND contains
 // AADE's own misspelling of "Classificaton". Both are load-bearing.
-const NS_INVOICE = "http://www.aade.gr/myDATA/invoice/v1.0";
+export const NS_INVOICE = "http://www.aade.gr/myDATA/invoice/v1.0";
 const NS_INCOME_CLASSIFICATION =
   "https://www.aade.gr/myDATA/incomeClassificaton/v1.0";
 
@@ -28,7 +28,7 @@ export const VAT_EXEMPTION_ARTICLE_27 = 7;
 export const INCOME_CLASSIFICATION_TYPE_RETAIL_SERVICES = "E3_561_003";
 export const INCOME_CLASSIFICATION_CATEGORY_SERVICES = "category1_3";
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -38,7 +38,7 @@ function escapeXml(value: string): string {
 }
 
 /** AADE's AmountType is 2-decimal; send it explicitly rather than relying on JS formatting. */
-function amount(value: number): string {
+export function amount(value: number): string {
   return value.toFixed(2);
 }
 
