@@ -18,6 +18,27 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Every page. The CSP only covers what can't break a page: no
+        // framing (clickjacking on the console's irreversible myDATA and
+        // receipt actions), no <base> hijack, no plugins. A full script/style
+        // policy needs nonces and a report-only trial first. No form-action:
+        // server actions redirect to Viva's checkout, which it would block.
+        source: "/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+          },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+          },
+        ],
+      },
+      {
         // The installable app's service worker (public/sw.js). Never cached,
         // so a new version is picked up on the next visit; served as
         // JavaScript with a strict same-origin policy, per the Next.js PWA
