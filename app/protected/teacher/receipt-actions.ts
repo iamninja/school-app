@@ -1,5 +1,6 @@
 "use server";
 
+import { athensToday } from "@/lib/push/athens-time";
 import * as Sentry from "@sentry/nextjs";
 
 import { createClient } from "@/lib/supabase/server";
@@ -165,7 +166,7 @@ export async function createReceiptAction(
     .insert({
       series: DEFAULT_SERIES,
       receipt_number: numberData as number,
-      issue_date: input.issueDate || new Date().toISOString().slice(0, 10),
+      issue_date: input.issueDate || athensToday(),
       recipient_name: recipientName,
       recipient_afm: input.recipientAfm?.trim() || null,
       recipient_address: recipientAddress,

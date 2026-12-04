@@ -1,5 +1,6 @@
 "use client";
 
+import { athensToday } from "@/lib/push/athens-time";
 import { getErrorMessage } from "@/lib/expected-error";
 import * as React from "react";
 import { toast } from "sonner";
@@ -61,8 +62,8 @@ function defaultMyDataDateRange() {
   const to = new Date();
   const from = subDays(to, 90);
   return {
-    dateFrom: from.toISOString().slice(0, 10),
-    dateTo: to.toISOString().slice(0, 10),
+    dateFrom: athensToday(from),
+    dateTo: athensToday(to),
   };
 }
 
@@ -125,7 +126,7 @@ type ExpenseForm = {
 
 function blankForm(): ExpenseForm {
   return {
-    expenseDate: new Date().toISOString().slice(0, 10),
+    expenseDate: athensToday(),
     supplierName: "",
     supplierAfm: "",
     description: "",

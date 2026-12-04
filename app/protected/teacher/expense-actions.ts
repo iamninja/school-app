@@ -1,5 +1,6 @@
 "use server";
 
+import { athensToday } from "@/lib/push/athens-time";
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
@@ -43,7 +44,7 @@ function normalize(input: ExpenseInput) {
   }
 
   return {
-    expense_date: input.expenseDate || new Date().toISOString().slice(0, 10),
+    expense_date: input.expenseDate || athensToday(),
     supplier_name: supplierName,
     supplier_afm: input.supplierAfm?.trim() || null,
     description,

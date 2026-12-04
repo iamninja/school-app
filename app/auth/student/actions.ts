@@ -348,7 +348,7 @@ export async function getStudentDashboardDataAction(): Promise<
   // RLS (is_student_of_class / the student's own ad_hoc_lesson) already
   // scopes this to their own classes and record - the event_type/student_id
   // filter here is belt-and-braces, not the security boundary.
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = athensToday();
   const { data: calendarEventRows } = await supabase
     .from("calendar_events")
     .select(
