@@ -9,10 +9,6 @@ vi.mock("@/app/auth/parent/actions", () => ({
   signUpParentAction: vi.fn(),
 }));
 
-vi.mock("@/app/auth/parent/diagnostic", () => ({
-  diagnoseParentAccountAction: vi.fn(),
-}));
-
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: vi.fn(),

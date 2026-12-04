@@ -3,15 +3,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ParentLoginForm } from "@/components/parent-login-form";
 import * as actions from "@/app/auth/parent/actions";
-import * as diagnostic from "@/app/auth/parent/diagnostic";
 
 vi.mock("@/app/auth/parent/actions", () => ({
   signInParentAction: vi.fn(),
 }));
 
-vi.mock("@/app/auth/parent/diagnostic", () => ({
-  diagnoseParentAccountAction: vi.fn(),
-}));
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => ({
@@ -158,54 +154,8 @@ describe("ParentLoginForm", () => {
     expect(screen.getByText(/σύνδεση\.\.\./i)).toBeInTheDocument();
   });
 
-  it("requires an email before running the account diagnostic", async () => {
-    const user = userEvent.setup();
-    const diagnoseParentAccountAction = vi.mocked(
-      diagnostic.diagnoseParentAccountAction,
-    );
-
+  it("offers no account lookup: it would tell anyone which emails are parents", () => {
     render(<ParentLoginForm />);
-
-    await user.click(
-      screen.getByRole("button", { name: /διάγνωση προβλήματος/i }),
-    );
-
-    expect(diagnoseParentAccountAction).not.toHaveBeenCalled();
-    expect(
-      screen.getByText(/εισάγετε ένα email για διάγνωση/i),
-    ).toBeInTheDocument();
-  });
-
-  it("shows diagnostic results when the diagnose button is clicked", async () => {
-    const user = userEvent.setup();
-    const diagnoseParentAccountAction = vi.mocked(
-      diagnostic.diagnoseParentAccountAction,
-    );
-    diagnoseParentAccountAction.mockResolvedValue({
-      status: "not_registered",
-      message:
-        "Ο γονέας υπάρχει στο σύστημα αλλά ο λογαριασμός δεν έχει δημιουργηθεί ακόμα",
-      suggestion:
-        "Χρησιμοποιήστε τη σελίδα εγγραφής γονέα για να δημιουργήσετε τον λογαριασμό σας",
-    });
-
-    render(<ParentLoginForm />);
-
-    await user.type(screen.getByLabelText(/email/i), "parent@example.com");
-    await user.click(
-      screen.getByRole("button", { name: /διάγνωση προβλήματος/i }),
-    );
-
-    await waitFor(() => {
-      expect(diagnoseParentAccountAction).toHaveBeenCalledWith(
-        "parent@example.com",
-      );
-      expect(
-        screen.getByText(/δεν έχει δημιουργηθεί ακόμα/i),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/σελίδα εγγραφής γονέα/i),
-      ).toBeInTheDocument();
-    });
+    expect(screen.queryByRole("button", { name: /διάγνωση/i })).not.toBeInTheDocument();
   });
 });
