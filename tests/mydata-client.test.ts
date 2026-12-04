@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { getDecryptedCredentialForEnvironment } from "@/lib/integrations/credentials";
+import { ExpectedError } from "@/lib/expected-error";
 import {
+  cancelInvoice,
   sendInvoiceXml,
   requestDocs,
   requestTransmittedDocs,
@@ -451,4 +453,131 @@ describe("lib/mydata/client - requestTransmittedDocs", () => {
     expect(fetch).toHaveBeenCalledTimes(20);
     expect(result.ok).toBe(false);
   });
+});
+
+describe("lib/mydata/client - cancelInvoice", () => {
+  const success = `<ResponseDoc><response><statusCode>Success</statusCode><cancellationMark>400001234567890</cancellationMark></response></ResponseDoc>`;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getDecryptedCredentialForEnvironment).mockImplementation(
+      async (_provider, key) => (key === "user_id" ? "user-id" : "sub-key"),
+    );
+    global.fetch = vi.fn(async () => new Response(success, { status: 200 }));
+  });
+
+  it("POSTs to the sandbox URL with both credential headers", async () => {
+    await cancelInvoice("400001", "sandbox");
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://mydataapidev.aade.gr/CancelInvoice?mark=400001",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          "aade-user-id": "user-id",
+          "ocp-apim-subscription-key": "sub-key",
+        }),
+      }),
+    );
+    const init = vi.mocked(fetch).mock.calls[0][1];
+    expect(init?.body).toBeUndefined();
+    expect(getDecryptedCredentialForEnvironment).toHaveBeenCalledWith(
+      "aade_mydata",
+      "user_id",
+      "sandbox",
+    );
+    expect(getDecryptedCredentialForEnvironment).toHaveBeenCalledWith(
+      "aade_mydata",
+      "subscription_key",
+      "sandbox",
+    );
+  });
+
+  it("parses the cancellationMark on success", async () => {
+    const result = await cancelInvoice("400001", "sandbox");
+
+    expect(result).toEqual({
+      ok: true,
+      cancellationMark: "400001234567890",
+      raw: success,
+    });
+  });
+
+  it("surfaces AADE's validation messages when the cancellation is refused", async () => {
+    const raw = `<ResponseDoc><response><statusCode>ValidationError</statusCode><errors><error><message>Invoice already cancelled</message><code>228</code></error></errors></response></ResponseDoc>`;
+    global.fetch = vi.fn(async () => new Response(raw, { status: 200 }));
+
+    const result = await cancelInvoice("400001", "sandbox");
+
+    expect(result).toEqual({
+      ok: false,
+      error: "myDATA refused the cancellation: Invoice already cancelled",
+      raw,
+    });
+  });
+
+  it("reports rejected credentials on HTTP 401, naming the environment", async () => {
+    global.fetch = vi.fn(async () => new Response("denied", { status: 401 }));
+
+    const result = await cancelInvoice("400001", "sandbox");
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/credentials \(HTTP 401\)/);
+    expect(result.error).toContain("sandbox");
+    expect(result.raw).toBe("denied");
+  });
+
+  it("returns ok:false with the body on another HTTP error", async () => {
+    global.fetch = vi.fn(async () => new Response("boom", { status: 500 }));
+
+    const result = await cancelInvoice("400001", "sandbox");
+
+    expect(result).toEqual({
+      ok: false,
+      error: "myDATA returned HTTP 500: boom",
+      raw: "boom",
+    });
+  });
+
+  it("fails when Success carries no cancellationMark", async () => {
+    const raw = `<ResponseDoc><response><statusCode>Success</statusCode></response></ResponseDoc>`;
+    global.fetch = vi.fn(async () => new Response(raw, { status: 200 }));
+
+    const result = await cancelInvoice("400001", "sandbox");
+
+    expect(result).toEqual({
+      ok: false,
+      error: "myDATA accepted the cancellation but returned no cancellation MARK",
+      raw,
+    });
+  });
+
+  it("returns ok:false with an empty raw on a network failure", async () => {
+    global.fetch = vi.fn(async () => {
+      throw new Error("network down");
+    });
+
+    const result = await cancelInvoice("400001", "sandbox");
+
+    expect(result).toEqual({
+      ok: false,
+      error: "Could not reach myDATA (sandbox): network down",
+      raw: "",
+    });
+  });
+
+  it.each(["", "abc", "4000-01", "400001&mark=1", " 400001", "1".repeat(21)])(
+    "throws on a non-digit MARK %j without calling fetch or decrypting",
+    async (mark) => {
+      await expect(cancelInvoice(mark, "sandbox")).rejects.toThrow(
+        ExpectedError,
+      );
+      await expect(cancelInvoice(mark, "sandbox")).rejects.toThrow(
+        "Not a valid MARK",
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(getDecryptedCredentialForEnvironment).not.toHaveBeenCalled();
+    },
+  );
 });

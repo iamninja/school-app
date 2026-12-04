@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { DownloadIcon, SettingsIcon } from "lucide-react";
+import { DownloadIcon, PlusIcon, SendIcon, SettingsIcon, Trash2Icon } from "lucide-react";
 
 import {
+  cancelExpenseDocumentAction,
   deleteExpenseDocumentAction,
   importExpensesFromMyDataAction,
   listExpenseMonthsAction,
   saveExpenseDraftAction,
+  sendExpenseDocumentAction,
   skipExpenseMonthAction,
   updateRecurringExpenseAction,
   type ExpenseMonthsData,
@@ -28,13 +30,15 @@ import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/expected-error";
 import { formatEuro } from "@/lib/format-currency";
 import {
+  EXPENSE_E3_CODES,
   buildMonthGrid,
+  documentAa,
   expensesShown,
   type ExpenseMonthCell,
   type ExpenseMonthStatus,
 } from "@/lib/mydata/expense-months";
 import { athensToday } from "@/lib/push/athens-time";
-import type { MyDataExpenseDocument, RecurringExpense } from "@/lib/types/database";
+import type { ExpenseDocumentLine, MyDataExpenseDocument, RecurringExpense } from "@/lib/types/database";
 
 const STATUS_LABELS: Record<ExpenseMonthStatus, string> = {
   missing: "Missing",
@@ -63,30 +67,74 @@ function dateLabel(date: string): string {
   return `${day}/${month}/${year}`;
 }
 
+const E3_LABELS: Record<string, string> = {
+  E3_585_014: "E3_585_014 · rent",
+  E3_585_016: "E3_585_016 · χαρτόσημο / κοινόχρηστα",
+  E3_585_007: "E3_585_007 · e-ΕΦΚΑ",
+};
+
+type FormLine = { label: string; e3Code: string; amount: string };
+
 type DraftForm = {
   seq: number;
-  amount: string;
+  lines: FormLine[];
   paymentDate: string;
   proofReference: string;
   proofUrl: string;
   notes: string;
 };
 
+function parseAmount(value: string): number {
+  return Number.parseFloat(value.replace(",", "."));
+}
+
+function formTotal(lines: FormLine[]): number {
+  return lines.reduce((sum, line) => {
+    const value = parseAmount(line.amount);
+    return sum + (Number.isFinite(value) ? Math.round(value * 100) : 0);
+  }, 0) / 100;
+}
+
+function formLines(lines: ExpenseDocumentLine[]): FormLine[] {
+  return lines.map((line) => ({ label: line.label, e3Code: line.e3_code, amount: String(line.amount) }));
+}
+
+/**
+ * A draft's lines: its own, else the latest document of the same expense
+ * (rent's two lines, last month's κοινόχρηστα), else one line with the
+ * usual amount.
+ */
 function draftFormFor(
   expense: RecurringExpense,
   period: string,
   doc: MyDataExpenseDocument | undefined,
   seq: number,
+  previous: MyDataExpenseDocument | undefined,
 ): DraftForm {
+  const lines = doc?.lines.length
+    ? formLines(doc.lines)
+    : doc?.amount != null
+      ? [{ label: expense.label, e3Code: expense.e3_code, amount: String(doc.amount) }]
+      : previous?.lines.length
+        ? formLines(previous.lines)
+        : [
+            {
+              label: expense.label,
+              e3Code: expense.e3_code,
+              amount: expense.default_amount != null ? String(expense.default_amount) : "",
+            },
+          ];
   return {
     seq,
-    amount: doc?.amount != null ? String(doc.amount) : expense.default_amount != null ? String(expense.default_amount) : "",
+    lines,
     paymentDate: doc?.payment_date ?? period,
     proofReference: doc?.proof_reference ?? "",
     proofUrl: doc?.proof_url ?? "",
     notes: doc?.notes ?? "",
   };
 }
+
+type Confirm = { kind: "send" | "cancel" | "correct"; doc: MyDataExpenseDocument };
 
 type Selected = { expense: RecurringExpense; period: string };
 
@@ -100,6 +148,7 @@ export function MyDataRecurringExpenses({
   const [form, setForm] = React.useState<DraftForm | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [showSettings, setShowSettings] = React.useState(false);
+  const [confirm, setConfirm] = React.useState<Confirm | null>(null);
 
   const today = athensToday();
   const shown = React.useMemo(
@@ -129,6 +178,21 @@ export function MyDataRecurringExpenses({
   const reload = () =>
     run(async () => setData(await listExpenseMonthsAction()), "Failed to load the recurring expenses");
 
+  // The dashboard's tabs unmount this card, and initialData is from page
+  // load: refresh on mount so a document sent earlier isn't shown as missing.
+  React.useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => listExpenseMonthsAction())
+      .then((fresh) => {
+        if (active && fresh) setData(fresh);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const replaceDocument = (doc: MyDataExpenseDocument) =>
     setData((prev) =>
       prev
@@ -143,16 +207,23 @@ export function MyDataRecurringExpenses({
     return row && index >= 0 ? row.cells[index] : null;
   }, [rows, selected, shown]);
 
+  const latestWithLines = (expenseId: string) =>
+    data?.documents
+      .filter((doc) => doc.recurring_expense_id === expenseId && doc.lines.length > 0)
+      .sort((a, b) => b.period.localeCompare(a.period) || b.seq - a.seq)[0];
+
   const openCell = (expense: RecurringExpense, period: string, cell: ExpenseMonthCell) => {
+    setConfirm(null);
     const editable = cell.documents.find((doc) => !doc.mark && doc.status !== "skipped");
     const hasActive = cell.documents.some((doc) => doc.status !== "cancelled");
     setSelected({ expense, period });
     if (editable) {
-      setForm(draftFormFor(expense, period, editable, editable.seq));
+      // A saved draft (or a failed send) is shown with Send and Edit.
+      setForm(null);
     } else if (!hasActive) {
       // Missing, or only cancelled documents: start a fresh one.
       const nextSeq = cell.documents.reduce((max, doc) => Math.max(max, doc.seq), 0) + 1;
-      setForm(draftFormFor(expense, period, undefined, nextSeq));
+      setForm(draftFormFor(expense, period, undefined, nextSeq, latestWithLines(expense.id)));
     } else {
       setForm(null);
     }
@@ -161,6 +232,7 @@ export function MyDataRecurringExpenses({
   const closeDialog = () => {
     setSelected(null);
     setForm(null);
+    setConfirm(null);
   };
 
   const saveDraft = (event: React.FormEvent) => {
@@ -171,15 +243,20 @@ export function MyDataRecurringExpenses({
         recurringExpenseId: selected.expense.id,
         period: selected.period,
         seq: form.seq,
-        amount: Number.parseFloat(form.amount.replace(",", ".")),
+        lines: form.lines.map((line) => ({
+          label: line.label,
+          e3Code: line.e3Code,
+          amount: parseAmount(line.amount),
+        })),
         paymentDate: form.paymentDate,
         proofReference: form.proofReference,
         proofUrl: form.proofUrl,
         notes: form.notes,
       });
       replaceDocument(doc);
-      toast.success("Draft saved");
-      closeDialog();
+      toast.success("Draft saved: check it, then send it to myDATA");
+      // Stay open, so the saved draft can be sent straight away.
+      setForm(null);
     }, "Failed to save the draft");
   };
 
@@ -203,8 +280,41 @@ export function MyDataRecurringExpenses({
   const addPayment = () => {
     if (!selected || !selectedCell) return;
     const nextSeq = selectedCell.documents.reduce((max, doc) => Math.max(max, doc.seq), 0) + 1;
-    setForm(draftFormFor(selected.expense, selected.period, undefined, nextSeq));
+    setForm(draftFormFor(selected.expense, selected.period, undefined, nextSeq, latestWithLines(selected.expense.id)));
   };
+
+  const sendDocument = (doc: MyDataExpenseDocument) =>
+    void run(async () => {
+      const result = await sendExpenseDocumentAction(doc.id);
+      setData(result.data);
+      setConfirm(null);
+      if (result.error) {
+        toast.error(result.error);
+      } else {
+        toast.success("Sent to myDATA");
+      }
+    }, "Failed to send to myDATA");
+
+  const cancelDocument = (doc: MyDataExpenseDocument, correct: boolean) =>
+    void run(async () => {
+      const fresh = await cancelExpenseDocumentAction(doc.id);
+      setData(fresh);
+      setConfirm(null);
+      toast.success("Cancelled in myDATA");
+      if (correct && selected) {
+        // Correct = a new document for the month, starting from the old one.
+        const nextSeq =
+          fresh.documents
+            .filter((d) => d.recurring_expense_id === doc.recurring_expense_id && d.period === doc.period)
+            .reduce((max, d) => Math.max(max, d.seq), 0) + 1;
+        setForm(draftFormFor(selected.expense, selected.period, { ...doc, status: "draft", mark: null }, nextSeq, undefined));
+      }
+    }, "Failed to cancel in myDATA");
+
+  const updateLine = (index: number, patch: Partial<FormLine>) =>
+    setForm((prev) =>
+      prev ? { ...prev, lines: prev.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) } : prev,
+    );
 
   const importFromMyData = () =>
     void run(async () => {
@@ -258,8 +368,8 @@ export function MyDataRecurringExpenses({
         </div>
         <p className="text-sm text-muted-foreground">
           Rent, κοινόχρηστα and e-ΕΦΚΑ have no supplier reporting them, so you send them yourself. Each
-          quarter is due by the end of the following month. Enter them in myAADE for now, then import them
-          here.
+          quarter is due by the end of the following month. Fill in a month and send it from here, or enter
+          it in myAADE and import it.
         </p>
         {overdueCount > 0 ? (
           <p className="text-sm font-medium text-red-700 dark:text-red-400">
@@ -384,40 +494,158 @@ export function MyDataRecurringExpenses({
                         </a>
                       ) : null}
                       {doc.error ? <p className="text-red-700 dark:text-red-400">{doc.error}</p> : null}
-                      {!doc.mark && (doc.status === "skipped" || doc.status === "draft") ? (
-                        <Button type="button" variant="ghost" size="sm" className="mt-1" disabled={busy} onClick={() => removeDocument(doc)}>
-                          {doc.status === "skipped" ? "Undo skip" : "Remove draft"}
-                        </Button>
+                      {doc.lines.length > 1 ? (
+                        <ul className="text-muted-foreground">
+                          {doc.lines.map((line, index) => (
+                            <li key={index}>
+                              {line.label}: {formatEuro(line.amount)} ({line.e3_code})
+                            </li>
+                          ))}
+                        </ul>
                       ) : null}
+                      {doc.environment === "sandbox" && doc.mark ? (
+                        <p className="font-medium text-amber-700 dark:text-amber-400">Sandbox (test) MARK, not a real filing</p>
+                      ) : null}
+                      {confirm ? null : (
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        {!doc.mark && (doc.status === "draft" || doc.status === "failed") && !form ? (
+                          <>
+                            <Button type="button" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "send", doc })}>
+                              <SendIcon className="size-4" />
+                              {doc.status === "failed" ? "Send again" : "Send to myDATA"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => setForm(draftFormFor(selected.expense, selected.period, doc, doc.seq, undefined))}
+                            >
+                              Edit
+                            </Button>
+                          </>
+                        ) : null}
+                        {!doc.mark && (doc.status === "skipped" || doc.status === "draft" || doc.status === "failed") ? (
+                          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => removeDocument(doc)}>
+                            {doc.status === "skipped" ? "Undo skip" : "Remove draft"}
+                          </Button>
+                        ) : null}
+                        {doc.status === "sent" && doc.mark && doc.environment === (data.environment ?? null) ? (
+                          <>
+                            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "correct", doc })}>
+                              Correct
+                            </Button>
+                            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm({ kind: "cancel", doc })}>
+                              Cancel in myDATA
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                      )}
                     </li>
                   ))}
                 </ul>
               ) : null}
 
-              {form ? (
+              {confirm ? (
+                <ConfirmPanel
+                  confirm={confirm}
+                  expense={selected.expense}
+                  environment={data.environment ?? null}
+                  busy={busy}
+                  onBack={() => setConfirm(null)}
+                  onConfirm={() =>
+                    confirm.kind === "send"
+                      ? sendDocument(confirm.doc)
+                      : cancelDocument(confirm.doc, confirm.kind === "correct")
+                  }
+                />
+              ) : form ? (
                 <form className="space-y-3" onSubmit={saveDraft}>
                   {form.seq > 1 ? <p className="text-sm font-medium">Payment {form.seq} this month</p> : null}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label htmlFor="recurring-amount">Amount (€)</Label>
-                      <Input
-                        id="recurring-amount"
-                        inputMode="decimal"
-                        required
-                        value={form.amount}
-                        onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                      />
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Lines</legend>
+                    {form.lines.map((line, index) => (
+                      <div key={index} className="grid gap-2 rounded-md border p-2 sm:grid-cols-[1fr_1fr_7rem_auto]">
+                        <div className="space-y-1">
+                          <Label htmlFor={`recurring-line-${index}-label`}>Description</Label>
+                          <Input
+                            id={`recurring-line-${index}-label`}
+                            required
+                            maxLength={60}
+                            value={line.label}
+                            onChange={(e) => updateLine(index, { label: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor={`recurring-line-${index}-e3`}>E3 code</Label>
+                          <select
+                            id={`recurring-line-${index}-e3`}
+                            className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                            value={line.e3Code}
+                            onChange={(e) => updateLine(index, { e3Code: e.target.value })}
+                          >
+                            {EXPENSE_E3_CODES.map((code) => (
+                              <option key={code} value={code}>
+                                {E3_LABELS[code]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor={`recurring-line-${index}-amount`}>Amount (€)</Label>
+                          <Input
+                            id={`recurring-line-${index}-amount`}
+                            inputMode="decimal"
+                            required
+                            value={line.amount}
+                            onChange={(e) => updateLine(index, { amount: e.target.value })}
+                          />
+                        </div>
+                        {form.lines.length > 1 ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="self-end"
+                            aria-label={`Remove line ${index + 1}`}
+                            onClick={() => setForm({ ...form, lines: form.lines.filter((_, i) => i !== index) })}
+                          >
+                            <Trash2Icon className="size-4" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {form.lines.length < 10 ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              lines: [...form.lines, { label: "", e3Code: selected.expense.e3_code, amount: "" }],
+                            })
+                          }
+                        >
+                          <PlusIcon className="size-4" />
+                          Add a line
+                        </Button>
+                      ) : <span />}
+                      <span className="text-sm font-medium">Total {formatEuro(formTotal(form.lines))}</span>
                     </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="recurring-date">Bank payment date</Label>
-                      <Input
-                        id="recurring-date"
-                        type="date"
-                        required
-                        value={form.paymentDate}
-                        onChange={(e) => setForm({ ...form, paymentDate: e.target.value })}
-                      />
-                    </div>
+                  </fieldset>
+                  <div className="space-y-1">
+                    <Label htmlFor="recurring-date">Bank payment date</Label>
+                    <Input
+                      id="recurring-date"
+                      type="date"
+                      required
+                      max={today}
+                      value={form.paymentDate}
+                      onChange={(e) => setForm({ ...form, paymentDate: e.target.value })}
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="recurring-reference">Bank reference</Label>
@@ -446,7 +674,8 @@ export function MyDataRecurringExpenses({
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Sending to myDATA from here comes next. For now, enter it in myAADE and use Import.
+                    The bank reference goes into each line&apos;s comment in myDATA, after the description and the
+                    month. Save the draft, then send it.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={busy}>Save draft</Button>
@@ -467,6 +696,99 @@ export function MyDataRecurringExpenses({
         </DialogContent>
       </Dialog>
     </Card>
+  );
+}
+
+const KIND_TEXT: Record<Confirm["kind"], { title: string; action: string }> = {
+  send: { title: "Send this to myDATA?", action: "Send to myDATA" },
+  cancel: { title: "Cancel this document in myDATA?", action: "Cancel it in myDATA" },
+  correct: {
+    title: "Correct this document?",
+    action: "Cancel it and start a new one",
+  },
+};
+
+function ConfirmPanel({
+  confirm,
+  expense,
+  environment,
+  busy,
+  onBack,
+  onConfirm,
+}: {
+  confirm: Confirm;
+  expense: RecurringExpense;
+  environment: "sandbox" | "production" | null;
+  busy: boolean;
+  onBack: () => void;
+  onConfirm: () => void;
+}) {
+  const { doc, kind } = confirm;
+  const text = KIND_TEXT[kind];
+  return (
+    <div role="group" aria-label={text.title} className="space-y-3 rounded-md border-2 border-primary/40 p-3 text-sm">
+      <p className="font-medium">{text.title}</p>
+      <p
+        className={
+          environment === "production"
+            ? "font-semibold text-red-700 dark:text-red-400"
+            : "font-semibold text-amber-700 dark:text-amber-400"
+        }
+      >
+        {environment === "production"
+          ? "myDATA production: a real filing with AADE"
+          : environment === "sandbox"
+            ? "myDATA sandbox: a test, not a real filing"
+            : "myDATA is switched off in the Business tab"}
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt className="text-muted-foreground">Type</dt>
+        <dd>
+          {expense.invoice_type} · {expense.label}
+        </dd>
+        <dt className="text-muted-foreground">Issuer ΑΦΜ</dt>
+        <dd>{expense.counterpart_afm ?? "none (κοινόχρηστα)"}</dd>
+        <dt className="text-muted-foreground">AA</dt>
+        <dd>{doc.aa ?? documentAa(doc.period, doc.seq)}</dd>
+        <dt className="text-muted-foreground">Payment date</dt>
+        <dd>{doc.payment_date ? dateLabel(doc.payment_date) : "—"}</dd>
+        {doc.lines.map((line, index) => (
+          <React.Fragment key={index}>
+            <dt className="text-muted-foreground">{line.label}</dt>
+            <dd>
+              {formatEuro(line.amount)} · {line.e3_code}
+            </dd>
+          </React.Fragment>
+        ))}
+        <dt className="font-medium">Total</dt>
+        <dd className="font-medium">{doc.amount != null ? formatEuro(doc.amount) : "—"}</dd>
+        {doc.mark ? (
+          <>
+            <dt className="text-muted-foreground">MARK</dt>
+            <dd>{doc.mark}</dd>
+          </>
+        ) : null}
+      </dl>
+      {kind !== "send" ? (
+        <p className="text-muted-foreground">
+          A cancellation can&apos;t be undone: the document stays in myDATA as cancelled.
+          {kind === "correct" ? " You then fill in the corrected one, which is sent as a new document." : ""}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant={kind === "send" ? "default" : "destructive"}
+          disabled={busy || environment === null}
+          onClick={onConfirm}
+        >
+          {busy ? "Working..." : text.action}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
+          Back
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -515,7 +837,7 @@ function RecurringExpenseSettings({
           <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className="space-y-1">
-          <Label htmlFor={`${id}-afm`}>Their ΑΦΜ</Label>
+          <Label htmlFor={`${id}-afm`}>Issuer ΑΦΜ{expense.invoice_type === "13.3" ? " (none for κοινόχρηστα)" : ""}</Label>
           <Input id={`${id}-afm`} inputMode="numeric" maxLength={9} value={afm} onChange={(e) => setAfm(e.target.value)} />
         </div>
         <div className="space-y-1">

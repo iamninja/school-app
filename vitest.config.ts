@@ -73,6 +73,8 @@ export default defineConfig({
       "tests/viva-status-actions.test.ts",
       "tests/receipts-lib.test.ts",
       "tests/expense-months.test.ts",
+      "tests/submit-expense.test.ts",
+      "tests/mydata-expense-xml.test.ts",
       "tests/expense-mydata-actions.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same

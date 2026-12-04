@@ -3,10 +3,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
-import { requestTransmittedDocs } from "@/lib/mydata/client";
+import { getActiveMyDataEnvironment, requestTransmittedDocs } from "@/lib/mydata/client";
+import { cancelExpenseDocument, submitExpenseDocument } from "@/lib/mydata/submit-expense";
 import { planExpenseImport } from "@/lib/mydata/expense-import";
+import { EXPENSE_E3_CODES } from "@/lib/mydata/expense-months";
 import { athensToday } from "@/lib/push/athens-time";
 import type {
+  ExpenseDocumentLine,
   MyDataExpenseDocument,
   RecurringExpense,
 } from "@/lib/types/database";
@@ -14,15 +17,14 @@ import type {
 /**
  * Recurring expenses the business sends to myDATA itself (rent,
  * κοινόχρηστα, e-ΕΦΚΑ). This file covers tracking: the setup, drafts,
- * skipped months and importing documents entered by hand in myAADE.
- * Sending from Modus comes once those hand-entered documents show the
- * exact XML AADE expects for these types.
+ * skipped months, importing documents entered by hand in myAADE, and
+ * sending, cancelling and correcting them from here (lib/mydata/submit-expense).
  */
 
 const RECURRING_COLUMNS =
   "id, kind, label, invoice_type, expense_category, e3_code, counterpart_afm, counterpart_name, default_amount, starts_on, active";
 const DOCUMENT_COLUMNS =
-  "id, recurring_expense_id, period, seq, status, amount, payment_date, proof_reference, proof_url, notes, series, aa, mark, uid, environment, error, cancellation_mark, submitted_at, imported";
+  "id, recurring_expense_id, period, seq, status, amount, payment_date, proof_reference, proof_url, notes, series, aa, mark, uid, environment, error, cancellation_mark, submitted_at, imported, lines";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -48,8 +50,21 @@ function recurringFromRow(row: Record<string, unknown>): RecurringExpense {
   return { ...(row as unknown as RecurringExpense), default_amount: toNumber(row.default_amount) };
 }
 
+function linesFromRow(value: unknown): ExpenseDocumentLine[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((line: Record<string, unknown>) => ({
+    label: String(line.label ?? ""),
+    e3_code: String(line.e3_code ?? ""),
+    amount: Number(line.amount),
+  }));
+}
+
 function documentFromRow(row: Record<string, unknown>): MyDataExpenseDocument {
-  return { ...(row as unknown as MyDataExpenseDocument), amount: toNumber(row.amount) };
+  return {
+    ...(row as unknown as MyDataExpenseDocument),
+    amount: toNumber(row.amount),
+    lines: linesFromRow(row.lines),
+  };
 }
 
 function isMonthStart(value: string): boolean {
@@ -91,11 +106,20 @@ function optionalText(value: string | undefined, max: number, label: string): st
 export interface ExpenseMonthsData {
   recurring: RecurringExpense[];
   documents: MyDataExpenseDocument[];
+  /** Where "Send to myDATA" goes right now; null when myDATA is off. */
+  environment?: "sandbox" | "production" | null;
 }
 
 export async function listExpenseMonthsAction(): Promise<ExpenseMonthsData> {
   const supabase = await requireTeacherSession();
   return loadExpenseMonths(supabase);
+}
+
+const KIND_ORDER = ["rent", "common_charges", "efka"];
+
+function kindOrder(kind: string): number {
+  const index = KIND_ORDER.indexOf(kind);
+  return index === -1 ? KIND_ORDER.length : index;
 }
 
 async function loadExpenseMonths(supabase: Supabase): Promise<ExpenseMonthsData> {
@@ -109,9 +133,15 @@ async function loadExpenseMonths(supabase: Supabase): Promise<ExpenseMonthsData>
   ]);
   if (recurring.error) throw recurring.error;
   if (documents.error) throw documents.error;
+  const environment = await getActiveMyDataEnvironment().catch(() => null);
   return {
-    recurring: (recurring.data ?? []).map(recurringFromRow),
+    // A fixed column order: the three rows share one created_at (seeded
+    // together), so the database order alone isn't stable.
+    recurring: (recurring.data ?? [])
+      .map(recurringFromRow)
+      .sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind)),
     documents: (documents.data ?? []).map(documentFromRow),
+    environment,
   };
 }
 
@@ -160,11 +190,18 @@ export async function updateRecurringExpenseAction(
   return recurringFromRow(data);
 }
 
+export interface ExpenseLineInput {
+  label: string;
+  e3Code: string;
+  amount: number;
+}
+
 export interface ExpenseDraftInput {
   recurringExpenseId: string;
   period: string;
   seq?: number;
-  amount: number;
+  /** One per invoiceDetails line; the document's amount is their total. */
+  lines: ExpenseLineInput[];
   paymentDate: string;
   proofReference?: string;
   proofUrl?: string;
@@ -188,6 +225,29 @@ async function findDocument(
   return data ? documentFromRow(data) : null;
 }
 
+function cleanLines(input: ExpenseLineInput[] | undefined): ExpenseDocumentLine[] {
+  const lines = input ?? [];
+  if (lines.length === 0) {
+    throw new ExpectedError("Add at least one line");
+  }
+  if (lines.length > 10) {
+    throw new ExpectedError("Up to 10 lines");
+  }
+  return lines.map((line) => {
+    const label = line.label.trim();
+    if (!label || label.length > 60) {
+      throw new ExpectedError("Each line needs a short description (up to 60 characters)");
+    }
+    if (!(EXPENSE_E3_CODES as readonly string[]).includes(line.e3Code)) {
+      throw new ExpectedError("Pick an E3 code for each line");
+    }
+    if (!Number.isFinite(line.amount) || line.amount <= 0) {
+      throw new ExpectedError("Each line's amount must be greater than zero");
+    }
+    return { label, e3_code: line.e3Code, amount: Math.round(line.amount * 100) / 100 };
+  });
+}
+
 /** A sent document is a filing: only myDATA cancellation can change it. */
 function assertEditable(doc: MyDataExpenseDocument | null) {
   if (doc && (doc.status === "sent" || doc.mark)) {
@@ -204,11 +264,12 @@ export async function saveExpenseDraftAction(
   if (!isMonthStart(input.period)) {
     throw new ExpectedError("Pick a month");
   }
-  if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    throw new ExpectedError("Amount must be greater than zero");
-  }
+  const lines = cleanLines(input.lines);
   if (!isDate(input.paymentDate)) {
     throw new ExpectedError("Enter the date of the bank payment");
+  }
+  if (input.paymentDate > athensToday()) {
+    throw new ExpectedError("The payment date can't be in the future");
   }
 
   const existing = await findDocument(supabase, input.recurringExpenseId, input.period, seq);
@@ -219,7 +280,8 @@ export async function saveExpenseDraftAction(
     period: input.period,
     seq,
     status: "draft",
-    amount: Math.round(input.amount * 100) / 100,
+    amount: lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0) / 100,
+    lines,
     payment_date: input.paymentDate,
     proof_reference: optionalText(input.proofReference, 200, "The bank reference"),
     proof_url: normalizeProofUrl(input.proofUrl),
@@ -328,6 +390,7 @@ export async function importExpensesFromMyDataAction(): Promise<ExpenseImportRes
   const plan = planExpenseImport(result.documents, current.recurring, current.documents);
   const now = new Date().toISOString();
   const moves = plan.changes.filter((change) => change.kind === "move");
+  const fills = plan.changes.filter((change) => change.kind === "fill");
   // Park moved rows on spare seqs first, so moves that swap months (or
   // shift a chain of months by one) never trip the unique (expense,
   // period, seq) constraint halfway through.
@@ -348,12 +411,47 @@ export async function importExpensesFromMyDataAction(): Promise<ExpenseImportRes
             .eq("id", change.id);
     if (write.error) throw write.error;
   }
+  for (const issuer of plan.issuers) {
+    const write = await supabase
+      .from("recurring_expenses")
+      .update({ counterpart_afm: issuer.counterpartAfm, updated_at: now })
+      .eq("id", issuer.id)
+      .is("counterpart_afm", null);
+    if (write.error) throw write.error;
+  }
 
+  const changed = plan.changes.length > 0 || plan.issuers.length > 0;
   return {
-    imported: plan.changes.length - moves.length,
+    imported: plan.changes.length - moves.length - fills.length,
     moved: moves.length,
     alreadyOnFile: plan.alreadyOnFile,
     ignored: plan.ignored,
-    data: plan.changes.length ? await loadExpenseMonths(supabase) : current,
+    data: changed ? await loadExpenseMonths(supabase) : current,
   };
+}
+
+export interface ExpenseSendResult {
+  data: ExpenseMonthsData;
+  /** AADE's rejection, also saved on the document (now "failed"). */
+  error: string | null;
+}
+
+/** Sends a draft (or a failed one again) to myDATA. */
+export async function sendExpenseDocumentAction(id: string): Promise<ExpenseSendResult> {
+  const supabase = await requireTeacherSession();
+  let error: string | null = null;
+  try {
+    await submitExpenseDocument(supabase, id);
+  } catch (caught) {
+    if (!(caught instanceof ExpectedError)) throw caught;
+    error = caught.message;
+  }
+  return { data: await loadExpenseMonths(supabase), error };
+}
+
+/** Cancels a sent document in myDATA (irreversible); returns the fresh data. */
+export async function cancelExpenseDocumentAction(id: string): Promise<ExpenseMonthsData> {
+  const supabase = await requireTeacherSession();
+  await cancelExpenseDocument(supabase, id);
+  return loadExpenseMonths(supabase);
 }

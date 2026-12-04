@@ -6,6 +6,7 @@ import { ExpectedError } from "@/lib/expected-error";
 import {
   assertMyDataProductionAllowed,
   assertOnlinePaymentMyDataProductionAllowed,
+  cancelInvoice,
   isMyDataProductionAllowed,
   requestDocs,
   requestTransmittedDocs,
@@ -162,14 +163,23 @@ describe("every production call site goes through the guard", () => {
     expect(getDecryptedCredentialForEnvironment).not.toHaveBeenCalled();
   });
 
+  it("cancelInvoice refuses production", async () => {
+    await expect(cancelInvoice("400001", "production")).rejects.toThrow(
+      ExpectedError,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    expect(getDecryptedCredentialForEnvironment).not.toHaveBeenCalled();
+  });
+
   it("the sandbox still works in the same environment", async () => {
     await sendInvoiceXml("<InvoicesDoc/>", "sandbox");
     await requestDocs({ mark: "0", environment: "sandbox" });
     await verifyReceiptMark("1", "sandbox");
     await requestTransmittedDocs({ environment: "sandbox" });
+    await cancelInvoice("1", "sandbox");
 
     const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
-    expect(urls).toHaveLength(4);
+    expect(urls).toHaveLength(5);
     for (const url of urls) {
       expect(url.startsWith("https://mydataapidev.aade.gr/")).toBe(true);
     }
@@ -189,6 +199,17 @@ describe("every production call site goes through the guard", () => {
     expect(fetch).toHaveBeenCalledWith(
       "https://mydatapi.aade.gr/myDATA/SendInvoices",
       expect.anything(),
+    );
+  });
+
+  it("the production deployment can cancel in production", async () => {
+    setEnv("production", "production");
+
+    await cancelInvoice("400001", "production");
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://mydatapi.aade.gr/myDATA/CancelInvoice?mark=400001",
+      expect.objectContaining({ method: "POST" }),
     );
   });
 });
