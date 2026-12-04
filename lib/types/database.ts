@@ -801,6 +801,14 @@ export interface MyDataExpenseDocument {
   cancellation_mark: string | null;
   submitted_at: string | null;
   imported: boolean;
+  /** One entry per invoiceDetails line; `amount` above is their total. */
+  lines: ExpenseDocumentLine[];
+}
+
+export interface ExpenseDocumentLine {
+  label: string;
+  e3_code: string;
+  amount: number;
 }
 
 // Calendar events - the override layer on top of the recurring
