@@ -6,6 +6,7 @@ import { requestTransmittedDocs } from "@/lib/mydata/client";
 import { cancelExpenseDocument, submitExpenseDocument } from "@/lib/mydata/submit-expense";
 import {
   cancelExpenseDocumentAction,
+  checkProofLinkAction,
   deleteExpenseDocumentAction,
   importExpensesFromMyDataAction,
   sendExpenseDocumentAction,
@@ -442,5 +443,28 @@ describe("recurring expense actions", () => {
     await expect(sendExpenseDocumentAction("doc-1")).rejects.toThrow("Forbidden");
     await expect(cancelExpenseDocumentAction("doc-1")).rejects.toThrow("Forbidden");
     expect(cancelExpenseDocument).not.toHaveBeenCalled();
+  });
+
+  it("checks a proof link anonymously, and never fetches a non-Drive link", async () => {
+    vi.mocked(createClient).mockResolvedValue(createMockSupabaseClient({}) as never);
+    const fetchMock = vi.fn(async () => ({
+      url: "https://accounts.google.com/v3/signin/identifier",
+      status: 200,
+      body: null,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await checkProofLinkAction("https://example.com/statement.pdf")).toEqual({ status: "not_drive" });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(await checkProofLinkAction(" https://drive.google.com/file/d/abc/view ")).toEqual({ status: "private" });
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://drive.google.com/file/d/abc/view",
+        expect.objectContaining({ credentials: "omit" }),
+      );
+      fetchMock.mockRejectedValueOnce(new Error("offline"));
+      expect(await checkProofLinkAction("https://drive.google.com/file/d/abc/view")).toEqual({ status: "unreachable" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

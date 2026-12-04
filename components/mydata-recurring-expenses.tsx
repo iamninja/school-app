@@ -2,10 +2,21 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { DownloadIcon, PlusIcon, SendIcon, SettingsIcon, Trash2Icon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  DownloadIcon,
+  Loader2Icon,
+  PlusIcon,
+  SendIcon,
+  SettingsIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from "lucide-react";
 
 import {
   cancelExpenseDocumentAction,
+  checkProofLinkAction,
   deleteExpenseDocumentAction,
   importExpensesFromMyDataAction,
   listExpenseMonthsAction,
@@ -37,6 +48,8 @@ import {
   type ExpenseMonthCell,
   type ExpenseMonthStatus,
 } from "@/lib/mydata/expense-months";
+import { expenseLineComment } from "@/lib/mydata/expense-xml";
+import { PROOF_LINK_MESSAGES, type ProofLinkCheck } from "@/lib/mydata/proof-link";
 import { athensToday } from "@/lib/push/athens-time";
 import type { ExpenseDocumentLine, MyDataExpenseDocument, RecurringExpense } from "@/lib/types/database";
 
@@ -614,6 +627,14 @@ export function MyDataRecurringExpenses({
                             <Trash2Icon className="size-4" />
                           </Button>
                         ) : null}
+                        <p className="text-xs text-muted-foreground sm:col-span-full">
+                          myDATA comment:{" "}
+                          <span className="text-foreground">
+                            {line.label.trim()
+                              ? expenseLineComment(line.label, selected.period, form.proofReference || null)
+                              : "—"}
+                          </span>
+                        </p>
                       </div>
                     ))}
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -664,6 +685,7 @@ export function MyDataRecurringExpenses({
                       value={form.proofUrl}
                       onChange={(e) => setForm({ ...form, proofUrl: e.target.value })}
                     />
+                    <ProofLinkStatus url={form.proofUrl} />
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="recurring-notes">Notes</Label>
@@ -675,7 +697,7 @@ export function MyDataRecurringExpenses({
                   </div>
                   <p className="text-xs text-muted-foreground">
                     The bank reference goes into each line&apos;s comment in myDATA, after the description and the
-                    month. Save the draft, then send it.
+                    month. Notes stay in Modus. Save the draft, then send it.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={busy}>Save draft</Button>
@@ -696,6 +718,57 @@ export function MyDataRecurringExpenses({
         </DialogContent>
       </Dialog>
     </Card>
+  );
+}
+
+const PROOF_LINK_STYLES: Record<ProofLinkCheck["status"], { className: string; Icon: typeof CheckCircle2Icon }> = {
+  private: { className: "text-emerald-700 dark:text-emerald-400", Icon: CheckCircle2Icon },
+  public: { className: "text-amber-700 dark:text-amber-400", Icon: TriangleAlertIcon },
+  missing: { className: "text-red-700 dark:text-red-400", Icon: AlertCircleIcon },
+  not_drive: { className: "text-muted-foreground", Icon: AlertCircleIcon },
+  unreachable: { className: "text-muted-foreground", Icon: AlertCircleIcon },
+};
+
+/**
+ * Checks the proof link once typing pauses (like the graded-paper link in
+ * Assessments), but for a bank statement private is the good outcome.
+ */
+function ProofLinkStatus({ url }: { url: string }) {
+  // Only a finished check is stored, with the URL it was for; "checking" is
+  // derived, so the effect never sets state synchronously.
+  const [finished, setFinished] = React.useState<{ url: string; result: ProofLinkCheck } | null>(null);
+  const trimmed = url.trim();
+
+  React.useEffect(() => {
+    if (!trimmed) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const result = await Promise.resolve()
+        .then(() => checkProofLinkAction(trimmed))
+        .catch((): ProofLinkCheck => ({ status: "unreachable" }));
+      if (!cancelled) setFinished({ url: trimmed, result: result ?? { status: "unreachable" } });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmed]);
+
+  if (!trimmed) return null;
+  if (finished?.url !== trimmed) {
+    return (
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+        <Loader2Icon className="size-3.5 animate-spin" aria-hidden />
+        Checking the link…
+      </p>
+    );
+  }
+  const { className, Icon } = PROOF_LINK_STYLES[finished.result.status];
+  return (
+    <p role="status" className={`flex items-start gap-1 text-xs ${className}`}>
+      <Icon className="mt-px size-3.5 shrink-0" aria-hidden />
+      {PROOF_LINK_MESSAGES[finished.result.status]}
+    </p>
   );
 }
 

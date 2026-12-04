@@ -8,6 +8,7 @@ import type { MyDataExpenseDocument, RecurringExpense } from "@/lib/types/databa
 
 vi.mock("@/app/protected/teacher/expense-mydata-actions", () => ({
   cancelExpenseDocumentAction: vi.fn(),
+  checkProofLinkAction: vi.fn(),
   sendExpenseDocumentAction: vi.fn(),
   deleteExpenseDocumentAction: vi.fn(),
   importExpensesFromMyDataAction: vi.fn(),
@@ -228,5 +229,20 @@ describe("MyDataRecurringExpenses", () => {
 
     expect(actions.cancelExpenseDocumentAction).toHaveBeenCalledWith("doc-aug");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Cancelled in myDATA"));
+  });
+
+  it("previews each line's myDATA comment and checks the proof link", async () => {
+    const user = userEvent.setup();
+    vi.mocked(actions.checkProofLinkAction).mockResolvedValue({ status: "private" });
+    render(<MyDataRecurringExpenses initialData={{ recurring: [rent], documents: [] }} />);
+    await user.click(screen.getByRole("button", { name: "Ενοίκιο, November 2026: Missing" }));
+
+    expect(screen.getByText("Ενοίκιο Νοεμβρίου 2026")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Bank reference"), "F1");
+    expect(screen.getByText("Ενοίκιο Νοεμβρίου 2026 - F1")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Proof link (e.g. Google Drive)"), "https://drive.google.com/file/d/x/view");
+    expect(await screen.findByText(/Private Google Drive file/, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(actions.checkProofLinkAction).toHaveBeenLastCalledWith("https://drive.google.com/file/d/x/view");
   });
 });

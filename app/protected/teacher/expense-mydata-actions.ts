@@ -6,6 +6,11 @@ import { ExpectedError } from "@/lib/expected-error";
 import { getActiveMyDataEnvironment, requestTransmittedDocs } from "@/lib/mydata/client";
 import { cancelExpenseDocument, submitExpenseDocument } from "@/lib/mydata/submit-expense";
 import { planExpenseImport } from "@/lib/mydata/expense-import";
+import {
+  classifyProofLinkResponse,
+  shouldFetchProofLink,
+  type ProofLinkCheck,
+} from "@/lib/mydata/proof-link";
 import { EXPENSE_E3_CODES } from "@/lib/mydata/expense-months";
 import { athensToday } from "@/lib/push/athens-time";
 import type {
@@ -454,4 +459,35 @@ export async function cancelExpenseDocumentAction(id: string): Promise<ExpenseMo
   const supabase = await requireTeacherSession();
   await cancelExpenseDocument(supabase, id);
   return loadExpenseMonths(supabase);
+}
+
+/**
+ * Checks a proof-of-payment link the way a stranger would see it (no
+ * cookies): a private Drive file is what we want for a bank statement. See
+ * lib/mydata/proof-link.ts. Only drive.google.com / docs.google.com are
+ * fetched; anything else is reported as "not_drive" without a request.
+ */
+export async function checkProofLinkAction(url: string): Promise<ProofLinkCheck> {
+  await requireTeacherSession();
+  const trimmed = url.trim();
+  if (!shouldFetchProofLink(trimmed)) return { status: "not_drive" };
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(trimmed, {
+      method: "GET",
+      redirect: "follow",
+      credentials: "omit",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    // Only the final URL and status matter.
+    response.body?.cancel().catch(() => {});
+    return classifyProofLinkResponse(response.url, response.status);
+  } catch {
+    return { status: "unreachable" };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
