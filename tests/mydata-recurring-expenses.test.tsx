@@ -7,6 +7,8 @@ import * as actions from "@/app/protected/teacher/expense-mydata-actions";
 import type { MyDataExpenseDocument, RecurringExpense } from "@/lib/types/database";
 
 vi.mock("@/app/protected/teacher/expense-mydata-actions", () => ({
+  cancelExpenseDocumentAction: vi.fn(),
+  sendExpenseDocumentAction: vi.fn(),
   deleteExpenseDocumentAction: vi.fn(),
   importExpensesFromMyDataAction: vi.fn(),
   listExpenseMonthsAction: vi.fn(),
@@ -53,6 +55,7 @@ const sentAugust: MyDataExpenseDocument = {
   cancellation_mark: null,
   submitted_at: null,
   imported: true,
+  lines: [],
 };
 
 describe("MyDataRecurringExpenses", () => {
@@ -106,13 +109,14 @@ describe("MyDataRecurringExpenses", () => {
           recurringExpenseId: "rent",
           period: "2026-11-01",
           seq: 1,
-          amount: 400,
+          lines: [{ label: "Ενοίκιο", e3Code: "E3_585_014", amount: 400 }],
           paymentDate: "2026-11-01",
           proofUrl: "https://drive.google.com/nov",
         }),
       ),
     );
-    expect(await screen.findByRole("button", { name: "Ενοίκιο, November 2026: Draft" })).toBeInTheDocument();
+    // The dialog stays open on the saved draft, ready to send.
+    expect(await screen.findByRole("button", { name: /Send to myDATA/ })).toBeInTheDocument();
   });
 
   it("marks a month as having no payment", async () => {
@@ -147,5 +151,82 @@ describe("MyDataRecurringExpenses", () => {
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("myDATA: imported 1 document"));
     expect(screen.getByRole("button", { name: "Ενοίκιο, August 2026: Sent" })).toBeInTheDocument();
+  });
+
+  it("starts a new month from the latest document's lines (rent and χαρτόσημο)", async () => {
+    const user = userEvent.setup();
+    const october = {
+      ...sentAugust,
+      id: "doc-oct",
+      period: "2026-10-01",
+      amount: 238.28,
+      lines: [
+        { label: "Ενοίκιο", e3_code: "E3_585_014", amount: 230 },
+        { label: "Χαρτόσημο", e3_code: "E3_585_016", amount: 8.28 },
+      ],
+    };
+    render(<MyDataRecurringExpenses initialData={{ recurring: [rent], documents: [sentAugust, october] }} />);
+    await user.click(screen.getByRole("button", { name: "Ενοίκιο, November 2026: Missing" }));
+
+    const amounts = screen.getAllByLabelText("Amount (€)");
+    expect(amounts.map((input) => (input as HTMLInputElement).value)).toEqual(["230", "8.28"]);
+    expect(screen.getAllByLabelText("Description").map((input) => (input as HTMLInputElement).value)).toEqual([
+      "Ενοίκιο",
+      "Χαρτόσημο",
+    ]);
+    expect(screen.getByText(/Total/)).toHaveTextContent("238,28");
+  });
+
+  it("sends a saved draft after a confirmation that names the environment", async () => {
+    const user = userEvent.setup();
+    const draft = {
+      ...sentAugust,
+      id: "doc-nov",
+      period: "2026-11-01",
+      status: "draft" as const,
+      mark: null,
+      aa: null,
+      environment: null,
+      lines: [{ label: "Ενοίκιο", e3_code: "E3_585_014", amount: 400 }],
+    };
+    vi.mocked(actions.sendExpenseDocumentAction).mockResolvedValue({
+      data: { recurring: [rent], documents: [{ ...draft, status: "sent", mark: "400000000000777", environment: "sandbox" }], environment: "sandbox" },
+      error: null,
+    });
+    render(
+      <MyDataRecurringExpenses
+        initialData={{ recurring: [{ ...rent, counterpart_afm: "111111111" }], documents: [draft], environment: "sandbox" }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Ενοίκιο, November 2026: Draft" }));
+    await user.click(screen.getByRole("button", { name: /Send to myDATA/ }));
+
+    const panel = screen.getByRole("group", { name: "Send this to myDATA?" });
+    expect(within(panel).getByText(/sandbox: a test/)).toBeInTheDocument();
+    expect(within(panel).getByText("111111111")).toBeInTheDocument();
+    expect(within(panel).getByText("202611")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Send to myDATA" }));
+
+    expect(actions.sendExpenseDocumentAction).toHaveBeenCalledWith("doc-nov");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Sent to myDATA"));
+    expect(screen.getByText(/Sandbox \(test\) MARK/)).toBeInTheDocument();
+  });
+
+  it("cancels a sent document only after confirming", async () => {
+    const user = userEvent.setup();
+    const sent = { ...sentAugust, environment: "sandbox" as const, imported: false };
+    vi.mocked(actions.cancelExpenseDocumentAction).mockResolvedValue({
+      recurring: [rent],
+      documents: [{ ...sent, status: "cancelled", cancellation_mark: "400000000000999" }],
+      environment: "sandbox",
+    });
+    render(<MyDataRecurringExpenses initialData={{ recurring: [rent], documents: [sent], environment: "sandbox" }} />);
+    await user.click(screen.getByRole("button", { name: "Ενοίκιο, August 2026: Sent" }));
+    await user.click(screen.getByRole("button", { name: "Cancel in myDATA" }));
+    expect(actions.cancelExpenseDocumentAction).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel it in myDATA" }));
+
+    expect(actions.cancelExpenseDocumentAction).toHaveBeenCalledWith("doc-aug");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Cancelled in myDATA"));
   });
 });
