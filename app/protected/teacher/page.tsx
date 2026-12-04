@@ -8,6 +8,7 @@ import { getBusinessSettingsAction } from "@/app/protected/teacher/business-sett
 import { getAppSettingsAction } from "@/app/protected/teacher/app-settings-actions";
 import { listReceiptsAction } from "@/app/protected/teacher/receipt-actions";
 import { listExpensesAction } from "@/app/protected/teacher/expense-actions";
+import { listExpenseMonthsAction } from "@/app/protected/teacher/expense-mydata-actions";
 import {
   listChargeRunsAction,
   listFamilyBalancesAction,
@@ -317,6 +318,7 @@ export default async function TeacherPage({
     businessSettings,
     initialReceipts,
     initialExpenses,
+    initialExpenseMonths,
     initialFamilyBalances,
     initialChargeRuns,
     initialAssessments,
@@ -327,6 +329,8 @@ export default async function TeacherPage({
     getBusinessSettingsAction(),
     listReceiptsAction(),
     listExpensesAction(),
+    // Null (the card offers a reload) if the tables are missing or unreachable.
+    listExpenseMonthsAction().catch(() => null),
     listFamilyBalancesAction(),
     listChargeRunsAction(),
     listAssessmentsAction(),
@@ -353,6 +357,7 @@ export default async function TeacherPage({
       credentialStatuses={businessSettings.credentialStatuses}
       initialReceipts={initialReceipts}
       initialExpenses={initialExpenses}
+      initialExpenseMonths={initialExpenseMonths}
       initialFamilyBalances={initialFamilyBalances}
       initialChargeRuns={initialChargeRuns}
       initialCalendarEvents={calendarEvents ?? []}

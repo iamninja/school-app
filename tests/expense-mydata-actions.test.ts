@@ -1,0 +1,238 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createClient } from "@/lib/supabase/server";
+import { requireTeacher } from "@/lib/auth/require-teacher";
+import { ExpectedError } from "@/lib/expected-error";
+import { requestTransmittedDocs } from "@/lib/mydata/client";
+import {
+  deleteExpenseDocumentAction,
+  importExpensesFromMyDataAction,
+  listExpenseMonthsAction,
+  saveExpenseDraftAction,
+  skipExpenseMonthAction,
+  updateRecurringExpenseAction,
+} from "@/app/protected/teacher/expense-mydata-actions";
+import { planExpenseImport, type FoundExpenseDocument } from "@/lib/mydata/expense-import";
+import type { MyDataExpenseDocument, RecurringExpense } from "@/lib/types/database";
+import { createMockSupabaseClient } from "./support/mock-supabase";
+
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/auth/require-teacher", () => ({ requireTeacher: vi.fn() }));
+vi.mock("@/lib/mydata/client", () => ({ requestTransmittedDocs: vi.fn() }));
+
+const rent: RecurringExpense = {
+  id: "rent",
+  kind: "rent",
+  label: "Ενοίκιο",
+  invoice_type: "16.1",
+  expense_category: "category2_5",
+  e3_code: "E3_585_014",
+  counterpart_afm: null,
+  counterpart_name: null,
+  default_amount: 400,
+  starts_on: "2026-08-01",
+  active: true,
+};
+const efka: RecurringExpense = { ...rent, id: "efka", kind: "efka", label: "e-ΕΦΚΑ", invoice_type: "14.5", e3_code: "E3_585_007" };
+
+function doc(overrides: Partial<MyDataExpenseDocument>): MyDataExpenseDocument {
+  return {
+    id: "doc-1",
+    recurring_expense_id: "rent",
+    period: "2026-08-01",
+    seq: 1,
+    status: "draft",
+    amount: 400,
+    payment_date: "2026-08-03",
+    proof_reference: "REF1",
+    proof_url: null,
+    notes: null,
+    series: null,
+    aa: null,
+    mark: null,
+    uid: null,
+    environment: null,
+    error: null,
+    cancellation_mark: null,
+    submitted_at: null,
+    imported: false,
+    ...overrides,
+  };
+}
+
+function found(overrides: Partial<FoundExpenseDocument>): FoundExpenseDocument {
+  return {
+    mark: "400000000000001",
+    uid: "UID1",
+    invoiceType: "16.1",
+    issueDate: "2026-08-03",
+    totalGrossValue: 400,
+    series: "S",
+    aa: "202608",
+    cancelledByMark: null,
+    rawXml: "<invoice/>",
+    ...overrides,
+  };
+}
+
+describe("planExpenseImport", () => {
+  it("fills the month's open draft, keeping its proof, rather than adding a row", () => {
+    const plan = planExpenseImport([found({})], [rent], [doc({})]);
+    expect(plan.changes).toEqual([
+      expect.objectContaining({ kind: "update", id: "doc-1", values: expect.objectContaining({ status: "sent", mark: "400000000000001", imported: true, environment: "production" }) }),
+    ]);
+    expect(plan.changes[0].values).not.toHaveProperty("proof_reference");
+  });
+
+  it("adds a new row with the next seq when the month is already sent", () => {
+    const plan = planExpenseImport(
+      [found({ mark: "400000000000002", issueDate: "2026-08-20" })],
+      [rent],
+      [doc({ status: "sent", mark: "400000000000001" })],
+    );
+    expect(plan.changes).toEqual([
+      { kind: "insert", values: expect.objectContaining({ recurring_expense_id: "rent", period: "2026-08-01", seq: 2 }) },
+    ]);
+  });
+
+  it("ignores MARKs already on file and other document types, and gives two in one month distinct seqs", () => {
+    const plan = planExpenseImport(
+      [
+        found({ mark: "400000000000001" }),
+        found({ mark: "400000000000009", invoiceType: "1.1" }),
+        found({ mark: "400000000000003", invoiceType: "14.5", issueDate: "2026-09-30" }),
+        found({ mark: "400000000000004", invoiceType: "14.5", issueDate: "2026-09-10" }),
+      ],
+      [rent, efka],
+      [doc({ status: "sent", mark: "400000000000001" })],
+    );
+    expect(plan.alreadyOnFile).toBe(1);
+    expect(plan.ignored).toBe(1);
+    expect(plan.changes.map((c) => c.values.seq)).toEqual([1, 2]);
+    expect(plan.changes.map((c) => c.values.mark)).toEqual(["400000000000004", "400000000000003"]);
+  });
+
+  it("imports a cancelled document as cancelled", () => {
+    const plan = planExpenseImport([found({ cancelledByMark: "400000000000099" })], [rent], []);
+    expect(plan.changes[0].values).toMatchObject({ status: "cancelled", cancellation_mark: "400000000000099" });
+  });
+});
+
+describe("recurring expense actions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireTeacher).mockResolvedValue(undefined);
+  });
+
+  it("refuse anyone who isn't the teacher", async () => {
+    vi.mocked(createClient).mockResolvedValue(createMockSupabaseClient({}) as never);
+    vi.mocked(requireTeacher).mockRejectedValue(new Error("Forbidden"));
+    await expect(listExpenseMonthsAction()).rejects.toThrow("Forbidden");
+    await expect(skipExpenseMonthAction("rent", "2026-08-01")).rejects.toThrow("Forbidden");
+  });
+
+  it("list converts amounts to numbers", async () => {
+    vi.mocked(createClient).mockResolvedValue(
+      createMockSupabaseClient({
+        recurring_expenses: { data: [{ ...rent, default_amount: "400.00" }], error: null },
+        mydata_expense_documents: { data: [{ ...doc({}), amount: "400.00" }], error: null },
+      }) as never,
+    );
+    const result = await listExpenseMonthsAction();
+    expect(result.recurring[0].default_amount).toBe(400);
+    expect(result.documents[0].amount).toBe(400);
+  });
+
+  it("only accept https proof links", async () => {
+    vi.mocked(createClient).mockResolvedValue(
+      createMockSupabaseClient({ mydata_expense_documents: { data: null, error: null } }) as never,
+    );
+    const base = { recurringExpenseId: "rent", period: "2026-08-01", amount: 400, paymentDate: "2026-08-03" };
+    await expect(saveExpenseDraftAction({ ...base, proofUrl: "http://drive.google.com/x" })).rejects.toThrow(ExpectedError);
+    await expect(saveExpenseDraftAction({ ...base, proofUrl: "javascript:alert(1)" })).rejects.toThrow(ExpectedError);
+  });
+
+  it("save a draft with the cleaned-up fields", async () => {
+    const client = createMockSupabaseClient({
+      mydata_expense_documents: [
+        { data: null, error: null },
+        { data: doc({ proof_url: "https://drive.google.com/x" }), error: null },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    await saveExpenseDraftAction({
+      recurringExpenseId: "rent",
+      period: "2026-08-01",
+      amount: 400.004,
+      paymentDate: "2026-08-03",
+      proofReference: "  REF1 ",
+      proofUrl: " https://drive.google.com/x ",
+    });
+    const builder = client.from.mock.results[1].value;
+    expect(builder.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "draft", amount: 400, proof_reference: "REF1", proof_url: "https://drive.google.com/x", seq: 1 }),
+    );
+  });
+
+  it("won't edit or skip a month already in myDATA", async () => {
+    vi.mocked(createClient).mockResolvedValue(
+      createMockSupabaseClient({
+        mydata_expense_documents: { data: doc({ status: "sent", mark: "400000000000001" }), error: null },
+      }) as never,
+    );
+    await expect(skipExpenseMonthAction("rent", "2026-08-01")).rejects.toThrow(/already in myDATA/);
+    await expect(
+      saveExpenseDraftAction({ recurringExpenseId: "rent", period: "2026-08-01", amount: 1, paymentDate: "2026-08-03" }),
+    ).rejects.toThrow(/already in myDATA/);
+    await expect(deleteExpenseDocumentAction("doc-1")).rejects.toThrow(/already in myDATA/);
+  });
+
+  it("validate the counterpart ΑΦΜ and the usual amount", async () => {
+    vi.mocked(createClient).mockResolvedValue(createMockSupabaseClient({}) as never);
+    await expect(updateRecurringExpenseAction("rent", { counterpartAfm: "12345" })).rejects.toThrow("9 digits");
+    await expect(updateRecurringExpenseAction("rent", { defaultAmount: -5 })).rejects.toThrow(ExpectedError);
+  });
+
+  it("import surfaces a myDATA failure and writes nothing", async () => {
+    const client = createMockSupabaseClient({
+      recurring_expenses: { data: [rent], error: null },
+      mydata_expense_documents: { data: [], error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    vi.mocked(requestTransmittedDocs).mockResolvedValue({ ok: false, error: "myDATA rejected the credentials", raw: "" });
+    await expect(importExpensesFromMyDataAction()).rejects.toThrow("myDATA rejected the credentials");
+    expect(requestTransmittedDocs).toHaveBeenCalledWith(
+      expect.objectContaining({ dateFrom: "01/08/2026", environment: "production" }),
+    );
+  });
+
+  it("import writes the planned rows", async () => {
+    const client = createMockSupabaseClient({
+      recurring_expenses: { data: [rent], error: null },
+      mydata_expense_documents: { data: [], error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    vi.mocked(requestTransmittedDocs).mockResolvedValue({
+      ok: true,
+      documents: [
+        {
+          ...found({}),
+          uid: "UID1",
+          issuerVatNumber: null,
+          counterpartVatNumber: null,
+          currency: "EUR",
+          totalNetValue: 400,
+          totalVatAmount: 0,
+          paymentMethods: [],
+          qrCodeUrl: null,
+          downloadingInvoiceUrl: null,
+        },
+      ],
+    } as never);
+    const result = await importExpensesFromMyDataAction();
+    expect(result.imported).toBe(1);
+    const inserts = client.from.mock.results.flatMap(
+      (r) => (r.value as { insert: { mock: { calls: unknown[][] } } }).insert.mock.calls,
+    );
+    expect(inserts).toEqual([[expect.objectContaining({ mark: "400000000000001", period: "2026-08-01", seq: 1 })]]);
+  });
+});

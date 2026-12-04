@@ -5,6 +5,7 @@ import { getDecryptedCredentialForEnvironment } from "@/lib/integrations/credent
 import {
   sendInvoiceXml,
   requestDocs,
+  requestTransmittedDocs,
   verifyReceiptMark,
 } from "@/lib/mydata/client";
 import { createMockSupabaseClient } from "./support/mock-supabase";
@@ -251,5 +252,203 @@ describe("lib/mydata/client - raw response is always returned", () => {
     const result = await verifyReceiptMark("1", "sandbox");
 
     expect(result.raw).toBe(raw);
+  });
+});
+
+describe("lib/mydata/client - requestTransmittedDocs", () => {
+  const invoiceA = `<invoice>
+      <uid>UA</uid>
+      <mark>400000000000001</mark>
+      <cancelledByMark>400000000000009</cancelledByMark>
+      <issuer><vatNumber>111111111</vatNumber></issuer>
+      <invoiceHeader>
+        <series>EXP</series>
+        <aa>12</aa>
+        <issueDate>2026-11-02</issueDate>
+        <invoiceType>16.1</invoiceType>
+        <currency>EUR</currency>
+      </invoiceHeader>
+      <invoiceSummary><totalNetValue>10</totalNetValue><totalVatAmount>0</totalVatAmount><totalGrossValue>10</totalGrossValue></invoiceSummary>
+    </invoice>`;
+  const invoiceB = `<invoice>
+      <uid>UB</uid>
+      <mark>400000000000002</mark>
+      <issuer><vatNumber>111111111</vatNumber></issuer>
+      <invoiceHeader>
+        <series>0</series>
+        <aa>7</aa>
+        <issueDate>2026-11-03</issueDate>
+        <invoiceType>13.3</invoiceType>
+        <currency>EUR</currency>
+      </invoiceHeader>
+      <invoiceSummary><totalNetValue>20</totalNetValue><totalVatAmount>0</totalVatAmount><totalGrossValue>20</totalGrossValue></invoiceSummary>
+    </invoice>`;
+
+  const page1 = `<?xml version="1.0" encoding="utf-8"?>
+<RequestedDoc xmlns="http://www.aade.gr/myDATA/invoice/v1.0">
+  <continuationToken>
+    <nextPartitionKey>PK1</nextPartitionKey>
+    <nextRowKey>RK1</nextRowKey>
+  </continuationToken>
+  <invoicesDoc>
+    ${invoiceA}
+  </invoicesDoc>
+</RequestedDoc>`;
+  const page2 = `<?xml version="1.0" encoding="utf-8"?>
+<RequestedDoc xmlns="http://www.aade.gr/myDATA/invoice/v1.0">
+  <invoicesDoc>
+    ${invoiceB}
+  </invoicesDoc>
+</RequestedDoc>`;
+  const emptyPage = `<RequestedDoc><invoicesDoc></invoicesDoc></RequestedDoc>`;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getDecryptedCredentialForEnvironment).mockResolvedValue(
+      "user-id",
+    );
+    global.fetch = vi.fn(async () => new Response(emptyPage, { status: 200 }));
+  });
+
+  it("GETs the sandbox URL with no prefix and mark=0", async () => {
+    await requestTransmittedDocs({ environment: "sandbox" });
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://mydataapidev.aade.gr/RequestTransmittedDocs?mark=0",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("GETs the production URL WITH the /myDATA prefix", async () => {
+    await requestTransmittedDocs({ environment: "production" });
+
+    expect(fetch).toHaveBeenCalledWith(
+      "https://mydatapi.aade.gr/myDATA/RequestTransmittedDocs?mark=0",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("passes dateFrom, dateTo and invType through", async () => {
+    await requestTransmittedDocs({
+      dateFrom: "01/11/2026",
+      dateTo: "30/11/2026",
+      invType: "16.1",
+      environment: "sandbox",
+    });
+
+    const url = new URL(String(vi.mocked(fetch).mock.calls[0][0]));
+    expect(url.pathname).toBe("/RequestTransmittedDocs");
+    expect(url.searchParams.get("mark")).toBe("0");
+    expect(url.searchParams.get("dateFrom")).toBe("01/11/2026");
+    expect(url.searchParams.get("dateTo")).toBe("30/11/2026");
+    expect(url.searchParams.get("invType")).toBe("16.1");
+    expect(url.searchParams.has("nextPartitionKey")).toBe(false);
+  });
+
+  it("sends the credentials for the requested environment", async () => {
+    await requestTransmittedDocs({ environment: "sandbox" });
+
+    expect(getDecryptedCredentialForEnvironment).toHaveBeenCalledWith(
+      "aade_mydata",
+      "user_id",
+      "sandbox",
+    );
+    expect(getDecryptedCredentialForEnvironment).toHaveBeenCalledWith(
+      "aade_mydata",
+      "subscription_key",
+      "sandbox",
+    );
+  });
+
+  it("follows the continuation token across pages and concatenates", async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(page1, { status: 200 }))
+      .mockResolvedValueOnce(new Response(page2, { status: 200 }));
+
+    const result = await requestTransmittedDocs({
+      invType: "16.1",
+      environment: "sandbox",
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const second = new URL(String(vi.mocked(fetch).mock.calls[1][0]));
+    expect(second.searchParams.get("mark")).toBe("0");
+    expect(second.searchParams.get("invType")).toBe("16.1");
+    expect(second.searchParams.get("nextPartitionKey")).toBe("PK1");
+    expect(second.searchParams.get("nextRowKey")).toBe("RK1");
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.documents.map((d) => d.mark)).toEqual([
+      "400000000000001",
+      "400000000000002",
+    ]);
+  });
+
+  it("parses series, aa, cancelledByMark and keeps each invoice's raw XML", async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(page1, { status: 200 }))
+      .mockResolvedValueOnce(new Response(page2, { status: 200 }));
+
+    const result = await requestTransmittedDocs({ environment: "sandbox" });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const [a, b] = result.documents;
+    expect(a).toMatchObject({
+      uid: "UA",
+      series: "EXP",
+      aa: "12",
+      cancelledByMark: "400000000000009",
+      invoiceType: "16.1",
+      totalGrossValue: 10,
+      rawXml: invoiceA,
+    });
+    expect(b).toMatchObject({
+      uid: "UB",
+      series: "0",
+      aa: "7",
+      cancelledByMark: null,
+      invoiceType: "13.3",
+      rawXml: invoiceB,
+    });
+  });
+
+  it("returns ok:false with the body on an HTTP error", async () => {
+    const raw = "Internal error";
+    global.fetch = vi.fn(async () => new Response(raw, { status: 500 }));
+
+    const result = await requestTransmittedDocs({ environment: "sandbox" });
+
+    expect(result).toEqual({
+      ok: false,
+      error: expect.stringContaining("HTTP 500"),
+      raw,
+    });
+  });
+
+  it("returns ok:false with an empty raw on a network failure", async () => {
+    global.fetch = vi.fn(async () => {
+      throw new Error("network down");
+    });
+
+    const result = await requestTransmittedDocs({ environment: "sandbox" });
+
+    expect(result).toEqual({
+      ok: false,
+      error: expect.stringContaining("network down"),
+      raw: "",
+    });
+  });
+
+  it("stops after 20 pages and fails rather than returning a partial import", async () => {
+    global.fetch = vi.fn(async () => new Response(page1, { status: 200 }));
+
+    const result = await requestTransmittedDocs({ environment: "sandbox" });
+
+    expect(fetch).toHaveBeenCalledTimes(20);
+    expect(result.ok).toBe(false);
   });
 });

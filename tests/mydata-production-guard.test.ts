@@ -8,6 +8,7 @@ import {
   assertOnlinePaymentMyDataProductionAllowed,
   isMyDataProductionAllowed,
   requestDocs,
+  requestTransmittedDocs,
   sendInvoiceXml,
   verifyReceiptMark,
 } from "@/lib/mydata/client";
@@ -153,13 +154,22 @@ describe("every production call site goes through the guard", () => {
     expect(getDecryptedCredentialForEnvironment).not.toHaveBeenCalled();
   });
 
+  it("requestTransmittedDocs refuses production", async () => {
+    await expect(
+      requestTransmittedDocs({ environment: "production" }),
+    ).rejects.toThrow(ExpectedError);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(getDecryptedCredentialForEnvironment).not.toHaveBeenCalled();
+  });
+
   it("the sandbox still works in the same environment", async () => {
     await sendInvoiceXml("<InvoicesDoc/>", "sandbox");
     await requestDocs({ mark: "0", environment: "sandbox" });
     await verifyReceiptMark("1", "sandbox");
+    await requestTransmittedDocs({ environment: "sandbox" });
 
     const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
-    expect(urls).toHaveLength(3);
+    expect(urls).toHaveLength(4);
     for (const url of urls) {
       expect(url.startsWith("https://mydataapidev.aade.gr/")).toBe(true);
     }
