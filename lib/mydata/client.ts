@@ -711,3 +711,110 @@ export async function requestTransmittedDocs(params: {
     raw: "",
   };
 }
+
+export type MyDataCancelResult =
+  | { ok: true; cancellationMark: string; raw: string }
+  | { ok: false; error: string; raw: string };
+
+/**
+ * POST CancelInvoice (§4.2.2) - cancels a document THIS business filed,
+ * identified by its MARK. IRREVERSIBLE: a cancelled document cannot be
+ * un-cancelled, only re-filed as a new document with a new MARK.
+ *
+ * The cancellation is itself a filing and gets its own MARK - the
+ * cancellationMark returned here, which is what to record. The original
+ * document is NOT deleted: it stays in myDATA, marked as cancelled (it
+ * then carries cancelledByMark in RequestTransmittedDocs).
+ *
+ * Like SendInvoices, AADE answers HTTP 200 even when it refuses, so the
+ * outcome is read from the ResponseDoc's statusCode. Same conventions as
+ * the other ERP calls: the URL goes through baseUrl(), so the production
+ * guard throws ExpectedError before any credential is decrypted; network
+ * and HTTP failures are returned as ok:false rather than thrown.
+ */
+export async function cancelInvoice(
+  mark: string,
+  environment: "sandbox" | "production",
+): Promise<MyDataCancelResult> {
+  // Validated before anything else - a malformed MARK must never reach
+  // AADE, and must not cost a credential decrypt either.
+  if (!/^\d{1,20}$/.test(mark)) {
+    throw new ExpectedError("Not a valid MARK");
+  }
+
+  // Before the credentials are even decrypted: the production guard.
+  const url = `${baseUrl(environment)}/CancelInvoice?mark=${encodeURIComponent(mark)}`;
+
+  const [userId, subscriptionKey] = await Promise.all([
+    getDecryptedCredentialForEnvironment(PROVIDER, "user_id", environment),
+    getDecryptedCredentialForEnvironment(
+      PROVIDER,
+      "subscription_key",
+      environment,
+    ),
+  ]);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "aade-user-id": userId,
+        "ocp-apim-subscription-key": subscriptionKey,
+      },
+    });
+  } catch (error: unknown) {
+    // Deliberately does not echo the error object, which can carry
+    // request headers.
+    return {
+      ok: false,
+      error: `Could not reach myDATA (${environment}): ${
+        error instanceof Error ? error.message : "network error"
+      }`,
+      raw: "",
+    };
+  }
+
+  const body = await response.text();
+
+  if (response.status === 401 || response.status === 403) {
+    return {
+      ok: false,
+      error: `myDATA rejected the credentials (HTTP ${response.status}) - check the ${environment} user ID and subscription key.`,
+      raw: body,
+    };
+  }
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      error: `myDATA returned HTTP ${response.status}: ${body.slice(0, 500)}`,
+      raw: body,
+    };
+  }
+
+  const statusCode = extractTag(body, "statusCode");
+  if (!statusCode || statusCode.toLowerCase() !== "success") {
+    const messages = extractAllTags(body, "message");
+    const codes = extractAllTags(body, "code");
+    const details = messages.length > 0 ? messages : codes;
+    return {
+      ok: false,
+      error: details.length > 0
+        ? `myDATA refused the cancellation: ${details.join("; ")}`
+        : `myDATA refused the cancellation (status ${statusCode ?? "missing"})`,
+      raw: body,
+    };
+  }
+
+  const cancellationMark = extractTag(body, "cancellationMark");
+  if (!cancellationMark) {
+    return {
+      ok: false,
+      error: "myDATA accepted the cancellation but returned no cancellation MARK",
+      raw: body,
+    };
+  }
+
+  return { ok: true, cancellationMark, raw: body };
+}
