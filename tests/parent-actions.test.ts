@@ -23,7 +23,6 @@ const studentRow = {
   grade_level: "10",
   email: "maya@example.com",
   tuition_amount: 420,
-  tuition_status: "current",
   withdrawn_at: null,
 };
 

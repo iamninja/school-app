@@ -42,7 +42,6 @@ const baseNewFamilyInput = {
   parentEmail: "parent@example.com",
   parentPhone: "(555) 123-4567",
   tuitionAmount: "420",
-  tuitionStatus: "current" as const,
   assignedClassIds: [] as string[],
 };
 
@@ -181,7 +180,6 @@ describe("teacher actions - updateStudentAction", () => {
     gradeLevel: "10",
     email: "maya@example.com",
     tuitionAmount: "420",
-    tuitionStatus: "current" as const,
     parentName: "Jordan Carter",
     parentEmail: "parent@example.com",
     parentPhone: "(555) 123-4567",

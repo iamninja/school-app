@@ -28,7 +28,6 @@ const baseProps = {
     gradeLevel: "10",
     email: "maya@example.com",
     tuitionAmount: 420,
-    tuitionStatus: "current",
   },
   parents: [],
   classes: [

@@ -67,7 +67,6 @@ describe("TeacherDashboard class detail - enrollment", () => {
         parentEmail: "parent@example.com",
         parentPhone: "(555) 123-4567",
         tuitionAmount: "420",
-        tuitionStatus: "current" as const,
         assignedClassIds: ["class-1"],
       },
       {
@@ -80,7 +79,6 @@ describe("TeacherDashboard class detail - enrollment", () => {
         parentEmail: "sam@example.com",
         parentPhone: "(555) 987-6543",
         tuitionAmount: "420",
-        tuitionStatus: "current" as const,
         assignedClassIds: [],
       },
     ],
@@ -200,7 +198,6 @@ describe("TeacherDashboard class detail - rendering and navigation", () => {
         parentEmail: "parent@example.com",
         parentPhone: "(555) 123-4567",
         tuitionAmount: "420",
-        tuitionStatus: "current" as const,
         assignedClassIds: ["class-1"],
       },
       {
@@ -214,7 +211,6 @@ describe("TeacherDashboard class detail - rendering and navigation", () => {
         parentEmail: "pat@example.com",
         parentPhone: "(555) 222-3333",
         tuitionAmount: "420",
-        tuitionStatus: "current" as const,
         assignedClassIds: ["class-1"],
       },
     ],
