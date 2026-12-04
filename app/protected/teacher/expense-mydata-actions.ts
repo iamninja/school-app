@@ -292,6 +292,8 @@ function toAadeDate(isoDate: string): string {
 
 export interface ExpenseImportResult {
   imported: number;
+  /** Documents already on file, moved to the month their AA gives. */
+  moved: number;
   alreadyOnFile: number;
   ignored: number;
   data: ExpenseMonthsData;
@@ -325,19 +327,31 @@ export async function importExpensesFromMyDataAction(): Promise<ExpenseImportRes
 
   const plan = planExpenseImport(result.documents, current.recurring, current.documents);
   const now = new Date().toISOString();
+  const moves = plan.changes.filter((change) => change.kind === "move");
+  // Park moved rows on spare seqs first, so moves that swap months (or
+  // shift a chain of months by one) never trip the unique (expense,
+  // period, seq) constraint halfway through.
+  for (const [index, move] of moves.entries()) {
+    const parked = await supabase
+      .from("mydata_expense_documents")
+      .update({ seq: 99 - index, updated_at: now })
+      .eq("id", move.id);
+    if (parked.error) throw parked.error;
+  }
   for (const change of plan.changes) {
     const write =
-      change.kind === "update"
-        ? await supabase
+      change.kind === "insert"
+        ? await supabase.from("mydata_expense_documents").insert(change.values)
+        : await supabase
             .from("mydata_expense_documents")
             .update({ ...change.values, updated_at: now })
-            .eq("id", change.id)
-        : await supabase.from("mydata_expense_documents").insert(change.values);
+            .eq("id", change.id);
     if (write.error) throw write.error;
   }
 
   return {
-    imported: plan.changes.length,
+    imported: plan.changes.length - moves.length,
+    moved: moves.length,
     alreadyOnFile: plan.alreadyOnFile,
     ignored: plan.ignored,
     data: plan.changes.length ? await loadExpenseMonths(supabase) : current,

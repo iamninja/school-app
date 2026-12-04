@@ -137,6 +137,7 @@ describe("MyDataRecurringExpenses", () => {
     const user = userEvent.setup();
     vi.mocked(actions.importExpensesFromMyDataAction).mockResolvedValue({
       imported: 1,
+      moved: 0,
       alreadyOnFile: 0,
       ignored: 0,
       data: { recurring: [rent], documents: [sentAugust] },
@@ -144,7 +145,7 @@ describe("MyDataRecurringExpenses", () => {
     render(<MyDataRecurringExpenses initialData={{ recurring: [rent], documents: [] }} />);
     await user.click(screen.getByRole("button", { name: /Import from myDATA/ }));
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Imported 1 document from myDATA"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("myDATA: imported 1 document"));
     expect(screen.getByRole("button", { name: "Ενοίκιο, August 2026: Sent" })).toBeInTheDocument();
   });
 });

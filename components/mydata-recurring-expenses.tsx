@@ -210,9 +210,14 @@ export function MyDataRecurringExpenses({
     void run(async () => {
       const result = await importExpensesFromMyDataAction();
       setData(result.data);
+      const plural = (n: number) => (n === 1 ? "" : "s");
+      const parts = [
+        result.imported ? `imported ${result.imported} document${plural(result.imported)}` : "",
+        result.moved ? `moved ${result.moved} to the month in their AA` : "",
+      ].filter(Boolean);
       toast.success(
-        result.imported
-          ? `Imported ${result.imported} document${result.imported === 1 ? "" : "s"} from myDATA`
+        parts.length
+          ? `myDATA: ${parts.join(", ")}`
           : result.alreadyOnFile
             ? "Everything in myDATA is already here"
             : "No rent, κοινόχρηστα or e-ΕΦΚΑ documents found in myDATA",

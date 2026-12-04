@@ -11,7 +11,7 @@ import {
   skipExpenseMonthAction,
   updateRecurringExpenseAction,
 } from "@/app/protected/teacher/expense-mydata-actions";
-import { planExpenseImport, type FoundExpenseDocument } from "@/lib/mydata/expense-import";
+import { periodFromAa, planExpenseImport, type FoundExpenseDocument } from "@/lib/mydata/expense-import";
 import type { MyDataExpenseDocument, RecurringExpense } from "@/lib/types/database";
 import { createMockSupabaseClient } from "./support/mock-supabase";
 
@@ -108,7 +108,65 @@ describe("planExpenseImport", () => {
     expect(plan.alreadyOnFile).toBe(1);
     expect(plan.ignored).toBe(1);
     expect(plan.changes.map((c) => c.values.seq)).toEqual([1, 2]);
-    expect(plan.changes.map((c) => c.values.mark)).toEqual(["400000000000004", "400000000000003"]);
+    expect(plan.changes.map((c) => (c.values as Record<string, unknown>).mark)).toEqual(["400000000000004", "400000000000003"]);
+  });
+
+  it("reads the month (and seq) from the AA", () => {
+    expect(periodFromAa("202608")).toEqual({ period: "2026-08-01", seq: null });
+    expect(periodFromAa("20260802")).toEqual({ period: "2026-08-01", seq: 2 });
+    expect(periodFromAa("1")).toBeNull();
+    expect(periodFromAa("202613")).toBeNull();
+    expect(periodFromAa(null)).toBeNull();
+  });
+
+  it("files a payment made in the next month under the month in its AA", () => {
+    const plan = planExpenseImport([found({ aa: "202608", issueDate: "2026-09-14" })], [rent], []);
+    expect(plan.changes).toEqual([
+      { kind: "insert", values: expect.objectContaining({ period: "2026-08-01", seq: 1, payment_date: "2026-09-14" }) },
+    ]);
+  });
+
+  it("uses NN from a YYYYMMNN AA as the seq, and the issue date when the AA isn't a month", () => {
+    const plan = planExpenseImport(
+      [found({ mark: "400000000000002", aa: "20260802" }), found({ mark: "400000000000003", aa: "7", issueDate: "2026-10-05" })],
+      [rent],
+      [],
+    );
+    expect(plan.changes.map((c) => [c.values.period, c.values.seq])).toEqual([
+      ["2026-08-01", 2],
+      ["2026-10-01", 1],
+    ]);
+  });
+
+  it("moves documents already on file to the month in their AA, shifting a chain of months", () => {
+    // What the first live import did: by payment date, Aug and Sep landed in Sep and Oct.
+    const existing = [
+      doc({ id: "sep", period: "2026-09-01", status: "sent", mark: "400000000000001", aa: "202608", imported: true }),
+      doc({ id: "oct", period: "2026-10-01", status: "sent", mark: "400000000000002", aa: "202609", imported: true }),
+    ];
+    const plan = planExpenseImport(
+      [
+        found({ mark: "400000000000002", aa: "202609", issueDate: "2026-10-14" }),
+        found({ mark: "400000000000001", aa: "202608", issueDate: "2026-09-14" }),
+      ],
+      [rent],
+      existing,
+    );
+    expect(plan.alreadyOnFile).toBe(2);
+    expect(plan.changes).toEqual([
+      { kind: "move", id: "sep", values: { period: "2026-08-01", seq: 1 } },
+      { kind: "move", id: "oct", values: { period: "2026-09-01", seq: 1 } },
+    ]);
+  });
+
+  it("leaves a document on file alone when its month already matches its AA", () => {
+    const plan = planExpenseImport(
+      [found({ aa: "202608", issueDate: "2026-09-02" })],
+      [rent],
+      [doc({ status: "sent", mark: "400000000000001", aa: "202608" })],
+    );
+    expect(plan.changes).toEqual([]);
+    expect(plan.alreadyOnFile).toBe(1);
   });
 
   it("imports a cancelled document as cancelled", () => {
@@ -234,5 +292,29 @@ describe("recurring expense actions", () => {
       (r) => (r.value as { insert: { mock: { calls: unknown[][] } } }).insert.mock.calls,
     );
     expect(inserts).toEqual([[expect.objectContaining({ mark: "400000000000001", period: "2026-08-01", seq: 1 })]]);
+  });
+
+  it("import parks a moved document on a spare seq before moving it", async () => {
+    const client = createMockSupabaseClient({
+      recurring_expenses: { data: [rent], error: null },
+      mydata_expense_documents: {
+        data: [doc({ id: "sep", period: "2026-09-01", status: "sent", mark: "400000000000001", aa: "202608", imported: true })],
+        error: null,
+      },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    vi.mocked(requestTransmittedDocs).mockResolvedValue({
+      ok: true,
+      documents: [{ ...found({ aa: "202608", issueDate: "2026-09-14" }) }],
+    } as never);
+    const result = await importExpensesFromMyDataAction();
+    expect(result).toMatchObject({ imported: 0, moved: 1, alreadyOnFile: 1 });
+    const updates = client.from.mock.results.flatMap(
+      (r) => (r.value as { update: { mock: { calls: unknown[][] } } }).update.mock.calls.map((call) => call[0]),
+    );
+    expect(updates).toEqual([
+      expect.objectContaining({ seq: 99 }),
+      expect.objectContaining({ period: "2026-08-01", seq: 1 }),
+    ]);
   });
 });
