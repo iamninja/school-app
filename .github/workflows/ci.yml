@@ -1,8 +1,8 @@
 # Checks every pull request (and every push to main): types, lint and the
 # two test suites - the same commands as before a push on a PC:
 #   npx tsc --noEmit -p .   npx eslint .   npm test -- --run   npm run test:unit
-# The RLS tests (npm run test:rls) need a local Supabase stack in Docker,
-# so they stay a manual step (tests/rls/README.md).
+# plus, in a second job, the RLS tests (npm run test:rls) against a local
+# Supabase stack built from supabase/migrations + seed.sql in Docker.
 name: CI
 
 on:
@@ -45,3 +45,34 @@ jobs:
 
       - name: Server-action tests
         run: npx vitest run -c vitest.unit.config.ts
+
+  rls:
+    name: RLS tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      # Builds the database from every migration, then seed.sql - the same
+      # as a fresh `supabase db reset`, so a migration that can't run on an
+      # empty database fails here. Only the services the tests use: Postgres,
+      # Auth, PostgREST, Storage, Kong (the API gateway) and Mailpit.
+      - name: Start the local Supabase stack
+        run: npx supabase start -x studio,postgres-meta,imgproxy,edge-runtime,logflare,vector,supavisor,realtime
+
+      # The stack's fixed local-dev URL and keys (the same on every machine,
+      # not secrets), under the names tests/rls/helpers.ts reads.
+      - name: Point the tests at it
+        run: |
+          npx supabase status -o env             | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)='             | sed -E 's/^API_URL=/LOCAL_SUPABASE_URL=/; s/^ANON_KEY=/LOCAL_SUPABASE_ANON_KEY=/; s/^SERVICE_ROLE_KEY=/LOCAL_SUPABASE_SERVICE_ROLE_KEY=/; s/"//g'             >> "$GITHUB_ENV"
+
+      - name: RLS tests
+        run: npm run test:rls
