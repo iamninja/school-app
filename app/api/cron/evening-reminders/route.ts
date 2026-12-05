@@ -4,6 +4,7 @@ import { sendEveningReminders } from "@/lib/push/reminders";
 import { recordJobRun } from "@/lib/push/scheduled";
 import { sendAttendanceSummary } from "@/lib/push/attendance-alerts";
 import { athensToday } from "@/lib/push/athens-time";
+import { CRON_CHECKS, withHealthcheck } from "@/lib/monitoring/healthchecks";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,10 +21,12 @@ export async function GET(request: Request): Promise<Response> {
   const rejected = rejectUnauthorizedCron(request);
   if (rejected) return rejected;
 
-  const supabase = createServiceRoleClient();
-  const now = new Date();
-  const reminders = await sendEveningReminders(supabase, { force: true });
-  const attendanceSummary = await sendAttendanceSummary(supabase, athensToday(now), now);
-  await recordJobRun(supabase, "evening_reminders", true);
-  return Response.json({ reminders, attendanceSummary });
+  return withHealthcheck(CRON_CHECKS.eveningReminders, async () => {
+    const supabase = createServiceRoleClient();
+    const now = new Date();
+    const reminders = await sendEveningReminders(supabase, { force: true });
+    const attendanceSummary = await sendAttendanceSummary(supabase, athensToday(now), now);
+    await recordJobRun(supabase, "evening_reminders", true);
+    return Response.json({ reminders, attendanceSummary });
+  });
 }

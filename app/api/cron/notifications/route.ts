@@ -5,6 +5,7 @@ import { sendEveningReminders } from "@/lib/push/reminders";
 import { sendDueAnnouncements } from "@/lib/push/announcements";
 import { flushQuietHoursQueue, recordJobRun } from "@/lib/push/scheduled";
 import { sendInLessonAttendanceAlerts } from "@/lib/push/attendance-alerts";
+import { notificationsCheck, withHealthcheck } from "@/lib/monitoring/healthchecks";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -51,33 +52,35 @@ export async function GET(request: Request): Promise<Response> {
     }
   };
 
-  const supabase = createServiceRoleClient();
   const now = new Date();
+  return withHealthcheck(notificationsCheck(now), async () => {
+    const supabase = createServiceRoleClient();
 
-  const absences = await timed("absences", () => sendDueAbsenceNotices(supabase, now));
-  await timed("quietHours", () => flushQuietHoursQueue(supabase, now));
-  const announcements = await timed("announcements", () =>
-    sendDueAnnouncements(supabase, { now }),
-  );
-  const reminders = await timed("reminders", () => sendEveningReminders(supabase, { now }));
-  const attendanceAlerts = await timed("attendanceAlerts", () =>
-    sendInLessonAttendanceAlerts(supabase, now),
-  );
-  await timed("recordRun", () => recordJobRun(supabase, "frequent", false));
+    const absences = await timed("absences", () => sendDueAbsenceNotices(supabase, now));
+    await timed("quietHours", () => flushQuietHoursQueue(supabase, now));
+    const announcements = await timed("announcements", () =>
+      sendDueAnnouncements(supabase, { now }),
+    );
+    const reminders = await timed("reminders", () => sendEveningReminders(supabase, { now }));
+    const attendanceAlerts = await timed("attendanceAlerts", () =>
+      sendInLessonAttendanceAlerts(supabase, now),
+    );
+    await timed("recordRun", () => recordJobRun(supabase, "frequent", false));
 
-  return Response.json({
-    absences,
-    announcements,
-    reminders,
-    attendanceAlerts,
-    timings: {
-      ...timings,
-      totalMs: Date.now() - handlerStartedAt,
-      coldStart,
-      // On a cold start: how long before the handler ran was the module
-      // loaded (≈ the import cost of this route and its dependencies).
-      moduleLoadedMsAgo: handlerStartedAt - moduleLoadedAt,
-      handlerStartedAt: new Date(handlerStartedAt).toISOString(),
-    },
+    return Response.json({
+      absences,
+      announcements,
+      reminders,
+      attendanceAlerts,
+      timings: {
+        ...timings,
+        totalMs: Date.now() - handlerStartedAt,
+        coldStart,
+        // On a cold start: how long before the handler ran was the module
+        // loaded (≈ the import cost of this route and its dependencies).
+        moduleLoadedMsAgo: handlerStartedAt - moduleLoadedAt,
+        handlerStartedAt: new Date(handlerStartedAt).toISOString(),
+      },
+    });
   });
 }

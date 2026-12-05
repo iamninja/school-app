@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { runMonthlyChargeRun } from "@/lib/billing/monthly-charge-run";
+import { CRON_CHECKS, pingHealthcheck } from "@/lib/monitoring/healthchecks";
 import {
   notifyChargeRunFailed,
   notifyMonthlyCharges,
@@ -67,6 +68,7 @@ export async function GET(request: Request): Promise<Response> {
     // The morning's notification work (held notices, greetings, balance
     // reminder) rides on this same daily cron. Never throws.
     await runMorningJobs(supabase);
+    await pingHealthcheck(CRON_CHECKS.monthlyCharges, "success");
     return Response.json(result, { status: 200 });
   } catch (error: unknown) {
     Sentry.captureException(error);
@@ -81,6 +83,7 @@ export async function GET(request: Request): Promise<Response> {
     });
     await notifyChargeRunFailed(supabase, period);
     await runMorningJobs(supabase);
+    await pingHealthcheck(CRON_CHECKS.monthlyCharges, "fail");
     return Response.json({ error: "Charge run failed" }, { status: 500 });
   }
 }

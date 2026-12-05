@@ -16,6 +16,12 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
+vi.mock("@/lib/monitoring/healthchecks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/monitoring/healthchecks")>()),
+  pingHealthcheck: vi.fn(async () => {}),
+}));
+import { pingHealthcheck } from "@/lib/monitoring/healthchecks";
+
 vi.mock("@/lib/push/scheduled", () => ({
   notifyMonthlyCharges: vi.fn(async () => {}),
   notifyChargeRunFailed: vi.fn(async () => {}),
@@ -102,6 +108,7 @@ describe("GET /api/cron/monthly-charges", () => {
       expect.any(Date),
     );
     expect(runMorningJobs).toHaveBeenCalledTimes(1);
+    expect(pingHealthcheck).toHaveBeenCalledExactlyOnceWith("modus-monthly-charges", "success");
   });
 
   it("notifies no family when the run charged nobody new", async () => {
@@ -131,11 +138,15 @@ describe("GET /api/cron/monthly-charges", () => {
     // The teacher is alerted, and the morning notifications still go out.
     expect(notifyChargeRunFailed).toHaveBeenCalledTimes(1);
     expect(runMorningJobs).toHaveBeenCalledTimes(1);
+    // Healthchecks alerts the teacher by email/phone too.
+    expect(pingHealthcheck).toHaveBeenCalledExactlyOnceWith("modus-monthly-charges", "fail");
   });
 
   it("never runs notification work for an unauthorized call", async () => {
     await GET(request("Bearer wrong"));
     expect(runMorningJobs).not.toHaveBeenCalled();
     expect(notifyChargeRunFailed).not.toHaveBeenCalled();
+    // A rejected caller must not look like a run to Healthchecks.
+    expect(pingHealthcheck).not.toHaveBeenCalled();
   });
 });
