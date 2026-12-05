@@ -2,8 +2,10 @@
 
 These exercise real Postgres row-level-security policies against a local
 Supabase stack — every other test in this repo mocks the Supabase client
-and never touches RLS at all. Not part of `npm test`/CI: they need Docker
-and a running local stack, so they're run manually.
+and never touches RLS at all. Not part of `npm test`: they need Docker and
+a running local stack. CI runs them on every pull request in a separate
+"RLS tests" job (`.github/workflows/ci.yml`), which builds the stack from
+the migrations and `seed.sql` first; locally, run them as below.
 
 ## Running
 
