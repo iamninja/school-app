@@ -4,11 +4,12 @@ import {
   VivaError,
   extractNumericField,
   getVivaEnvironment,
-  getWebhookKey,
   isVivaConfigured,
 } from "@/lib/viva/client";
 import { logVivaCall } from "@/lib/viva/log";
 import { markOrderFailed, verifyAndSettle } from "@/lib/viva/orders";
+import { getCachedWebhookKey } from "@/lib/viva/webhook-key-cache";
+import { asObject, readCappedBody, webhookLogBody } from "@/lib/viva/webhook-payload";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,8 +25,11 @@ const ORDER_UPDATED = 4865;
  * GET: Viva verifies the URL by expecting our webhook key back as
  * {"Key": "..."} (set up in Viva > Settings > API Access > Webhooks).
  *
- * POST: event notifications. The payload is logged raw but NEVER trusted:
- * payments are decided only by verifyAndSettle, which asks Viva's API.
+ * POST: event notifications. The payload is NEVER trusted: payments are
+ * decided only by verifyAndSettle, which asks Viva's API. The URL is
+ * public, so bodies over 64 KB are refused unread (Viva's are ~2 KB) and
+ * only an allow-list of fields is logged - not the payer's name, email,
+ * phone or card details Viva includes.
  * Answering non-2xx makes Viva retry hourly (24 attempts in total), so we
  * answer 500 only for transient problems and 200 for anything retrying
  * can't fix (unknown orders, malformed payloads, other event types).
@@ -39,7 +43,7 @@ export async function GET(): Promise<Response> {
     return Response.json({ error: "Viva is not configured" }, { status: 503 });
   }
   try {
-    const key = await getWebhookKey();
+    const key = await getCachedWebhookKey();
     return Response.json({ Key: key });
   } catch (error: unknown) {
     Sentry.captureException(error, { tags: { area: "viva-webhook" } });
@@ -47,14 +51,12 @@ export async function GET(): Promise<Response> {
   }
 }
 
-function asObject(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
 export async function POST(request: Request): Promise<Response> {
-  const raw = await request.text();
+  const raw = await readCappedBody(request);
+  if (raw === null) {
+    // Not logged: logging it is exactly what a flood would want.
+    return Response.json({ error: "Body too large" }, { status: 413 });
+  }
 
   let payload: Record<string, unknown> | null = null;
   try {
@@ -77,8 +79,9 @@ export async function POST(request: Request): Promise<Response> {
     transactionId,
     success: payload !== null,
     error: payload === null ? "Webhook body is not a JSON object" : null,
-    requestBody: payload ?? undefined,
-    response: payload === null ? raw : undefined,
+    requestBody: payload ? webhookLogBody(payload, orderCode) : undefined,
+    // A short sample is enough to see what was sent.
+    response: payload === null ? raw.slice(0, 500) : undefined,
   });
 
   if (!isVivaConfigured() || payload === null) {

@@ -23,6 +23,8 @@ import { GET, POST } from "@/app/api/viva/webhook/route";
 import { VivaError, getWebhookKey, isVivaConfigured } from "@/lib/viva/client";
 import { logVivaCall } from "@/lib/viva/log";
 import { markOrderFailed, verifyAndSettle } from "@/lib/viva/orders";
+import { clearWebhookKeyCache, getCachedWebhookKey } from "@/lib/viva/webhook-key-cache";
+import { MAX_BODY_BYTES } from "@/lib/viva/webhook-payload";
 
 const TXN = "2b4c6b5b-49ff-4e46-adc5-f53740212361";
 // Bigger than Number.MAX_SAFE_INTEGER: JSON.parse would round it.
@@ -42,6 +44,7 @@ function loggedWebhook() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearWebhookKeyCache();
   vi.mocked(isVivaConfigured).mockReturnValue(true);
 });
 
@@ -57,6 +60,22 @@ describe("GET /api/viva/webhook", () => {
     const response = await GET();
     expect(response.status).toBe(503);
     expect(getWebhookKey).not.toHaveBeenCalled();
+  });
+
+  it("asks Viva for the key once an hour, not on every GET", async () => {
+    await GET();
+    await GET();
+    expect(getWebhookKey).toHaveBeenCalledTimes(1);
+
+    const inAnHour = Date.now() + 61 * 60 * 1000;
+    await getCachedWebhookKey(inAnHour);
+    expect(getWebhookKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not cache a failure", async () => {
+    vi.mocked(getWebhookKey).mockRejectedValueOnce(new VivaError("down", 503));
+    expect((await GET()).status).toBe(500);
+    expect((await GET()).status).toBe(200);
   });
 
   it("answers 500 when the key cannot be fetched", async () => {
@@ -80,6 +99,59 @@ describe("POST /api/viva/webhook", () => {
       orderCode: ORDER_CODE,
     });
     expect(loggedWebhook()?.requestBody).toMatchObject({ EventTypeId: 1796 });
+  });
+
+  it("logs only the allow-listed fields, never the payer's details", async () => {
+    await POST(
+      webhook(
+        1796,
+        `, "Amount": 40, "Email": "parent@example.com", "FullName": "Parent Name", "CardNumber": "414746XXXXXX0133", "Phone": "6900000000", "Nested": {"a": 1}`,
+      ),
+    );
+    expect(loggedWebhook()?.requestBody).toEqual({
+      EventTypeId: 1796,
+      Created: "2026-11-30T20:00:00Z",
+      EventData: {
+        TransactionId: TXN,
+        StatusId: "F",
+        Amount: 40,
+        OrderCode: ORDER_CODE,
+      },
+    });
+  });
+
+  it("refuses a body over 64 KB without reading or logging it", async () => {
+    const response = await POST(
+      new Request("https://example.test/api/viva/webhook", {
+        method: "POST",
+        body: "x".repeat(MAX_BODY_BYTES + 1),
+      }),
+    );
+    expect(response.status).toBe(413);
+    expect(logVivaCall).not.toHaveBeenCalled();
+    expect(verifyAndSettle).not.toHaveBeenCalled();
+  });
+
+  it("refuses an oversized body streamed without a Content-Length", async () => {
+    const chunk = new TextEncoder().encode("x".repeat(16 * 1024));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 10) controller.enqueue(chunk);
+        else controller.close();
+      },
+    });
+    const response = await POST(
+      new Request("https://example.test/api/viva/webhook", {
+        method: "POST",
+        body,
+        // @ts-expect-error - Node needs this for a stream body
+        duplex: "half",
+      }),
+    );
+    expect(response.status).toBe(413);
+    expect(sent).toBeLessThan(10);
+    expect(logVivaCall).not.toHaveBeenCalled();
   });
 
   it("checks a failed transaction through the same path", async () => {
