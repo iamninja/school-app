@@ -140,6 +140,28 @@ describe("createReceiptAction", () => {
     );
   });
 
+  it("dates a receipt with no date by the Athens day, not the UTC one", async () => {
+    // 00:30 in Athens on 5 December is still 4 December in UTC.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T22:30:00Z"));
+    try {
+      const client = clientWith();
+      vi.mocked(createClient).mockResolvedValue(client as never);
+
+      await createReceiptAction({
+        recipientName: "Γιώργος Παπαδόπουλος",
+        recipientAddress: "Ερμού 1, 10563 Αθήνα",
+        lineItems: [{ description: "Δίδακτρα", amount: 150 }],
+      });
+
+      expect(findChain(client, "receipts").insert).toHaveBeenCalledWith(
+        expect.objectContaining({ issue_date: "2026-12-05" }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("saves the address to a family that has none, only when asked", async () => {
     const client = clientWith({ families: { data: null, error: null } });
     vi.mocked(createClient).mockResolvedValue(client as never);

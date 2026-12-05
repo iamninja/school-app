@@ -255,8 +255,8 @@ describe("TeacherExpenses - myDATA Documents", () => {
       {
         uid: "U1",
         mark: "1",
-        issuerVatNumber: "999082935",
-        counterpartVatNumber: "133341926",
+        issuerVatNumber: "123456789",
+        counterpartVatNumber: "987654321",
         issueDate: "2026-08-24",
         invoiceType: "2.1",
         currency: "EUR",
@@ -273,7 +273,7 @@ describe("TeacherExpenses - myDATA Documents", () => {
     await user.click(screen.getByRole("button", { name: /check mydata/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("999082935")).toBeInTheDocument();
+      expect(screen.getByText("123456789")).toBeInTheDocument();
     });
     expect(screen.getByText(/POS \/ e-POS/)).toBeInTheDocument();
     expect(screen.getByText("Τιμολόγιο Παροχής")).toBeInTheDocument();

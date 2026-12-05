@@ -198,7 +198,7 @@ export async function getParentDashboardDataAction(): Promise<
   // their own family, so the per-child filter here is belt-and-braces
   // (needed regardless for a multi-child parent, so one child's card
   // doesn't show a sibling's events) rather than a security boundary.
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = athensToday();
   const { data: calendarEventRows } = await supabase
     .from("calendar_events")
     .select(

@@ -58,6 +58,7 @@ export default defineConfig({
       "tests/submit-expense.test.ts",
       "tests/proof-link.test.ts",
       "tests/migrations-rls.test.ts",
+      "tests/push-subscriptions.test.ts",
       "tests/mydata-expense-xml.test.ts",
       "tests/expense-mydata-actions.test.ts",
     ],

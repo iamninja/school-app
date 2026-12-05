@@ -50,7 +50,9 @@ export async function sendPush(
       JSON.stringify(payload),
       // A day: a phone that's off overnight still gets yesterday evening's
       // reminder in the morning, but nothing older piles up.
-      { TTL: 60 * 60 * 24, urgency: "normal" },
+      // timeout: a push service that doesn't answer must not hold up the
+      // rest of a class-wide send or a cron run (60 s limit on Vercel).
+      { TTL: 60 * 60 * 24, urgency: "normal", timeout: 10_000 },
     );
     return { ok: true };
   } catch (error: unknown) {

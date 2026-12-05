@@ -315,34 +315,34 @@ describe("parseMyDataResponse", () => {
 });
 
 describe("parseRequestedDocs", () => {
-  // Captured verbatim from a real RequestDocs call against production
-  // (2026-08-24) - see the "Investigate myDATA expense classification"
-  // Todoist item. Real supplier invoice, real ΑΦΜ pair, real amounts.
+  // The shape of a real RequestDocs response from production (2026-08-24),
+  // with every identifying value (ΑΦΜ pair, address, uid, MARK,
+  // authentication code, number) replaced: the repository is public.
   const realResponse = `<?xml version="1.0" encoding="utf-8"?>
 <RequestedDoc xmlns:icls="https://www.aade.gr/myDATA/incomeClassificaton/v1.0" xmlns:ecls="https://www.aade.gr/myDATA/expensesClassificaton/v1.0" xmlns:pm="https://www.aade.gr/myDATA/paymentMethod/v1.0" xmlns="http://www.aade.gr/myDATA/invoice/v1.0">
   <invoicesDoc>
     <invoice>
-      <uid>7E36BDD55A768F3728BCBD946DEDC01DC03B7FCD</uid>
-      <mark>400014966658660</mark>
-      <authenticationCode>ADA740D745FC3009DB6F12CB4AD249F2DCD71056</authenticationCode>
+      <uid>0123456789ABCDEF0123456789ABCDEF01234567</uid>
+      <mark>400000000000001</mark>
+      <authenticationCode>FEDCBA9876543210FEDCBA9876543210FEDCBA98</authenticationCode>
       <issuer>
-        <vatNumber>999082935</vatNumber>
+        <vatNumber>123456789</vatNumber>
         <country>GR</country>
         <branch>0</branch>
       </issuer>
       <counterpart>
-        <vatNumber>133341926</vatNumber>
+        <vatNumber>987654321</vatNumber>
         <country>GR</country>
         <branch>0</branch>
         <address>
-          <street>ΗΡΩΩΝ ΠΟΛΥΤΕΧΝΕΙΟΥ 3</street>
-          <postalCode>43100</postalCode>
-          <city>ΚΑΡΔΙΤΣΑ</city>
+          <street>ΟΔΟΣ ΔΟΚΙΜΗΣ 1</street>
+          <postalCode>10000</postalCode>
+          <city>ΑΘΗΝΑ</city>
         </address>
       </counterpart>
       <invoiceHeader>
         <series>0</series>
-        <aa>2100005704</aa>
+        <aa>1001</aa>
         <issueDate>2026-08-24</issueDate>
         <invoiceType>2.1</invoiceType>
         <vatPaymentSuspension>false</vatPaymentSuspension>
@@ -381,10 +381,10 @@ describe("parseRequestedDocs", () => {
 
     expect(invoices).toHaveLength(1);
     expect(invoices[0]).toMatchObject({
-      uid: "7E36BDD55A768F3728BCBD946DEDC01DC03B7FCD",
-      mark: "400014966658660",
-      issuerVatNumber: "999082935",
-      counterpartVatNumber: "133341926",
+      uid: "0123456789ABCDEF0123456789ABCDEF01234567",
+      mark: "400000000000001",
+      issuerVatNumber: "123456789",
+      counterpartVatNumber: "987654321",
       issueDate: "2026-08-24",
       invoiceType: "2.1",
       currency: "EUR",
@@ -400,8 +400,8 @@ describe("parseRequestedDocs", () => {
     // extractTag: both blocks share the tag name.
     const [invoice] = parseRequestedDocs(realResponse);
     expect(invoice.issuerVatNumber).not.toBe(invoice.counterpartVatNumber);
-    expect(invoice.issuerVatNumber).toBe("999082935");
-    expect(invoice.counterpartVatNumber).toBe("133341926");
+    expect(invoice.issuerVatNumber).toBe("123456789");
+    expect(invoice.counterpartVatNumber).toBe("987654321");
   });
 
   it("returns an empty array when no documents are on file", () => {

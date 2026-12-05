@@ -1,5 +1,6 @@
 "use client";
 
+import { athensToday } from "@/lib/push/athens-time";
 import { getErrorMessage } from "@/lib/expected-error";
 import * as React from "react";
 import { toast } from "sonner";
@@ -105,7 +106,7 @@ export function TeacherReceipts({
   const [recipientAddress, setRecipientAddress] = React.useState("");
   const [saveAddressToFamily, setSaveAddressToFamily] = React.useState(true);
   const [issueDate, setIssueDate] = React.useState(() =>
-    new Date().toISOString().slice(0, 10),
+    athensToday(),
   );
   const [notes, setNotes] = React.useState("");
   const [paymentMethod, setPaymentMethod] = React.useState<number>(3);
@@ -232,7 +233,7 @@ export function TeacherReceipts({
     setRecipientAfm("");
     setRecipientAddress("");
     setSaveAddressToFamily(true);
-    setIssueDate(new Date().toISOString().slice(0, 10));
+    setIssueDate(athensToday());
     setNotes("");
     setPaymentMethod(3);
     setCountsTowardBalance(true);

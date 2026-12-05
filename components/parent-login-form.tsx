@@ -15,10 +15,6 @@ import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { useState } from "react";
 import { signInParentAction } from "@/app/auth/parent/actions";
-import {
-  diagnoseParentAccountAction,
-  type DiagnosticResult,
-} from "@/app/auth/parent/diagnostic";
 import { useSearchParams } from "next/navigation";
 
 export function ParentLoginForm({
@@ -29,8 +25,6 @@ export function ParentLoginForm({
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [diagnosing, setDiagnosing] = useState(false);
-  const [diagnostic, setDiagnostic] = useState<DiagnosticResult | null>(null);
   const searchParams = useSearchParams();
   const registered = searchParams.get("registered");
 
@@ -38,7 +32,6 @@ export function ParentLoginForm({
     e.preventDefault();
     setIsLoading(true);
     setError(null);
-    setDiagnostic(null);
 
     try {
       const result = await signInParentAction({ email, password });
@@ -52,19 +45,6 @@ export function ParentLoginForm({
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleDiagnose = async () => {
-    if (!email) {
-      setError("Παρακαλώ εισάγετε ένα email για διάγνωση");
-      return;
-    }
-
-    setDiagnosing(true);
-    setError(null);
-    const result = await diagnoseParentAccountAction(email);
-    setDiagnostic(result);
-    setDiagnosing(false);
   };
 
   return (
@@ -116,40 +96,6 @@ export function ParentLoginForm({
               </div>
               {error && <p className="text-sm text-red-500">{error}</p>}
 
-              <div className="mt-6 border-t pt-6">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={handleDiagnose}
-                  disabled={diagnosing}
-                >
-                  {diagnosing
-                    ? "Γίνεται διάγνωση..."
-                    : "🔍 Διάγνωση προβλήματος λογαριασμού"}
-                </Button>
-                {diagnostic && (
-                  <div className="mt-4 p-4 rounded-lg border bg-muted/50 space-y-2">
-                    <p className="font-semibold">
-                      Κατάσταση:{" "}
-                      {diagnostic.status === "valid" && "✅ Έγκυρος"}
-                      {diagnostic.status === "not_found" && "❌ Δεν βρέθηκε"}
-                      {diagnostic.status === "not_registered" &&
-                        "⚠️ Μη εγγεγραμμένος"}
-                      {diagnostic.status === "orphaned" &&
-                        "❌ Μη έγκυρη κατάσταση"}
-                      {diagnostic.status === "mismatch" &&
-                        "⚠️ Ασυμφωνία email"}
-                    </p>
-                    <p className="text-sm">{diagnostic.message}</p>
-                    {diagnostic.suggestion && (
-                      <p className="text-sm font-medium text-primary">
-                        → {diagnostic.suggestion}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? "Σύνδεση..." : "Σύνδεση"}
               </Button>

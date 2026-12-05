@@ -23,3 +23,19 @@ export async function selectAll<T>(
   }
   return rows;
 }
+
+/**
+ * selectAll in the { data, error } shape of a plain query, so it can sit
+ * in a Promise.all next to ordinary queries.
+ */
+export async function selectAllResult<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  try {
+    return { data: await selectAll(page), error: null };
+  } catch (error) {
+    const message =
+      error && typeof error === "object" && "message" in error ? String((error as { message: unknown }).message) : String(error);
+    return { data: null, error: { message } };
+  }
+}

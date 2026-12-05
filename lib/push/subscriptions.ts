@@ -10,6 +10,38 @@ export type PushSubscriptionInput = {
 
 const BASE64URL = /^[A-Za-z0-9_-]+=*$/;
 
+/**
+ * The browsers' own push services. A subscription can only point at one of
+ * these: the server POSTs to every stored endpoint, so any other address
+ * would let a signed-in user aim those requests anywhere, or stall every
+ * send with a host that never answers. Mirrored by the endpoint check
+ * constraint on public.push_subscriptions.
+ */
+const PUSH_SERVICE_HOSTS = [
+  "fcm.googleapis.com", // Chrome, Edge on Android, Samsung Internet, Opera, Brave
+  "android.googleapis.com", // older Chrome
+  "updates.push.services.mozilla.com", // Firefox
+];
+const PUSH_SERVICE_SUFFIXES = [
+  ".push.apple.com", // Safari (web.push.apple.com)
+  ".notify.windows.com", // Edge on Windows (wns2-*.notify.windows.com)
+];
+
+export function isPushServiceEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port !== "" || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return (
+    PUSH_SERVICE_HOSTS.includes(host) ||
+    PUSH_SERVICE_SUFFIXES.some((suffix) => host.endsWith(suffix))
+  );
+}
+
 /** Checks shape and size; throws an ExpectedError with a Greek message. */
 export function parseSubscription(input: unknown): PushSubscriptionInput {
   const invalid = () =>
@@ -32,9 +64,7 @@ export function parseSubscription(input: unknown): PushSubscriptionInput {
   ) {
     throw invalid();
   }
-  try {
-    new URL(endpoint);
-  } catch {
+  if (!isPushServiceEndpoint(endpoint)) {
     throw invalid();
   }
   return { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };

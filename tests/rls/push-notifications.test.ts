@@ -13,8 +13,8 @@ describe("RLS: push notifications", () => {
   let parentA1: Awaited<ReturnType<typeof signInAs>>;
   let parentA2: Awaited<ReturnType<typeof signInAs>>;
   let teacherA: Awaited<ReturnType<typeof signInAs>>;
-  const endpointA1 = "https://push.example.test/rls-parent-a1";
-  const endpointA2 = "https://push.example.test/rls-parent-a2";
+  const endpointA1 = "https://fcm.googleapis.com/fcm/send/rls-parent-a1";
+  const endpointA2 = "https://fcm.googleapis.com/fcm/send/rls-parent-a2";
   let inboxA1Id: string;
 
   beforeAll(async () => {
@@ -45,14 +45,25 @@ describe("RLS: push notifications", () => {
     await cleanupFixtures(fixtures);
   }, 30000);
 
-  it("a parent can add and see their own device", async () => {
-    const { error } = await parentA1.from("push_subscriptions").insert({
+  it("a parent sees their own device, which only the server can store", async () => {
+    // Devices are stored by the server (service role) after checking the
+    // endpoint; a direct insert is refused even in the parent's own name.
+    const direct = await parentA1.from("push_subscriptions").insert({
       user_id: fixtures.parentA1.id,
       endpoint: endpointA1,
       p256dh: "key",
       auth: "auth",
     });
-    expect(error).toBeNull();
+    expect(direct.error).not.toBeNull();
+
+    const admin = serviceClient();
+    const stored = await admin.from("push_subscriptions").insert({
+      user_id: fixtures.parentA1.id,
+      endpoint: endpointA1,
+      p256dh: "key",
+      auth: "auth",
+    });
+    expect(stored.error).toBeNull();
     const { data } = await parentA1.from("push_subscriptions").select("endpoint");
     expect(data).toEqual([{ endpoint: endpointA1 }]);
   });
@@ -60,7 +71,18 @@ describe("RLS: push notifications", () => {
   it("a parent can't register a device in someone else's name", async () => {
     const { error } = await parentA1.from("push_subscriptions").insert({
       user_id: fixtures.parentA2.id,
-      endpoint: "https://push.example.test/forged",
+      endpoint: "https://fcm.googleapis.com/fcm/send/forged",
+      p256dh: "key",
+      auth: "auth",
+    });
+    expect(error).not.toBeNull();
+  });
+
+  it("no one can store an endpoint outside the browsers' push services", async () => {
+    const admin = serviceClient();
+    const { error } = await admin.from("push_subscriptions").insert({
+      user_id: fixtures.parentA1.id,
+      endpoint: "https://evil.example/push",
       p256dh: "key",
       auth: "auth",
     });

@@ -19,10 +19,6 @@ import {
   checkParentEmailAction,
   signUpParentAction,
 } from "@/app/auth/parent/actions";
-import {
-  diagnoseParentAccountAction,
-  type DiagnosticResult,
-} from "@/app/auth/parent/diagnostic";
 
 export function ParentSignUpForm({
   className,
@@ -36,8 +32,6 @@ export function ParentSignUpForm({
   const [isCheckingEmail, setIsCheckingEmail] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
   const [parentName, setParentName] = useState("");
-  const [diagnosing, setDiagnosing] = useState(false);
-  const [diagnostic, setDiagnostic] = useState<DiagnosticResult | null>(null);
   const router = useRouter();
 
   const handleCheckEmail = async () => {
@@ -48,7 +42,6 @@ export function ParentSignUpForm({
 
     setIsCheckingEmail(true);
     setError(null);
-    setDiagnostic(null);
 
     try {
       const result = await checkParentEmailAction(email);
@@ -68,19 +61,6 @@ export function ParentSignUpForm({
     } finally {
       setIsCheckingEmail(false);
     }
-  };
-
-  const handleDiagnose = async () => {
-    if (!email) {
-      setError("Παρακαλώ εισάγετε ένα email για διάγνωση");
-      return;
-    }
-
-    setDiagnosing(true);
-    setError(null);
-    const result = await diagnoseParentAccountAction(email);
-    setDiagnostic(result);
-    setDiagnosing(false);
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -200,40 +180,6 @@ export function ParentSignUpForm({
 
               {emailVerified && (
                 <>
-                  <div className="mt-6 border-t pt-6">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full"
-                      onClick={handleDiagnose}
-                      disabled={diagnosing}
-                    >
-                      {diagnosing
-                        ? "Γίνεται διάγνωση..."
-                        : "🔍 Διάγνωση προβλήματος λογαριασμού"}
-                    </Button>
-                    {diagnostic && (
-                      <div className="mt-4 p-4 rounded-lg border bg-muted/50 space-y-2">
-                        <p className="font-semibold">
-                          Κατάσταση:{" "}
-                          {diagnostic.status === "valid" && "✅ Έγκυρος"}
-                          {diagnostic.status === "not_found" && "❌ Δεν βρέθηκε"}
-                          {diagnostic.status === "not_registered" &&
-                            "⚠️ Μη εγγεγραμμένος"}
-                          {diagnostic.status === "orphaned" &&
-                            "❌ Μη έγκυρη κατάσταση"}
-                          {diagnostic.status === "mismatch" &&
-                            "⚠️ Ασυμφωνία email"}
-                        </p>
-                        <p className="text-sm">{diagnostic.message}</p>
-                        {diagnostic.suggestion && (
-                          <p className="text-sm font-medium text-primary">
-                            → {diagnostic.suggestion}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? "Δημιουργία λογαριασμού..." : "Δημιουργία λογαριασμού"}
                   </Button>

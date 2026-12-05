@@ -21,8 +21,8 @@ vi.mock("@/lib/mydata/client", () => ({
 const sampleInvoice = {
   uid: "U1",
   mark: "1",
-  issuerVatNumber: "999082935",
-  counterpartVatNumber: "133341926",
+  issuerVatNumber: "123456789",
+  counterpartVatNumber: "987654321",
   issueDate: "2026-08-24",
   invoiceType: "2.1",
   currency: "EUR",

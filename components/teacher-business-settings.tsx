@@ -1,5 +1,6 @@
 "use client";
 
+import { athensToday } from "@/lib/push/athens-time";
 import { getErrorMessage } from "@/lib/expected-error";
 import * as React from "react";
 import { toast } from "sonner";
@@ -55,7 +56,7 @@ const DEMO_RECEIPT: Receipt = {
   id: "demo",
   series: "Α",
   receipt_number: 1,
-  issue_date: new Date().toISOString().slice(0, 10),
+  issue_date: athensToday(),
   recipient_name: "Δείγμα Ονοματεπώνυμο",
   recipient_afm: null,
   recipient_address: null,
