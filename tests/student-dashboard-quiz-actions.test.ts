@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { gradeShortAnswerWithAI } from "@/lib/ai-grading";
+import { MAX_SHORT_ANSWER_CHARS } from "@/lib/quiz-limits";
 import { explainWrongAnswer } from "@/lib/ai-explanation";
 import {
   getQuizForTakingAction,
@@ -525,6 +526,61 @@ describe("submitQuizAttemptAction - AI grading on submit", () => {
       to: { kind: "teachers" },
       values: { title: "T", student: "Μαρία Π." },
     });
+  });
+
+  it("cuts a written answer at MAX_SHORT_ANSWER_CHARS before saving and grading it", async () => {
+    const client = createMockSupabaseClient(
+      {
+        students: { data: { id: "student-1" }, error: null },
+        quizzes: { data: { id: "quiz-1", title: "T" }, error: null },
+        quiz_questions: { data: oneShortAnswerQuestion, error: null },
+        quiz_question_options: { data: [], error: null },
+        quiz_attempts: [
+          { data: null, error: null },
+          {
+            data: { id: "attempt-1", submitted_at: "2026-01-01T00:00:00Z" },
+            error: null,
+          },
+        ],
+        quiz_attempt_answers: {
+          data: [{ id: "answer-1", question_id: "q1" }],
+          error: null,
+        },
+        quiz_attempt_bests: {
+          data: {
+            score: 0,
+            submitted_at: "2026-01-01T00:00:00Z",
+            attempts_used: 1,
+          },
+          error: null,
+        },
+        quiz_attempt_best_answers: {
+          data: [{ id: "best-answer-1", question_id: "q1" }],
+          error: null,
+        },
+        quiz_attempt_starts: { data: null, error: null },
+      },
+      { id: "user-1" },
+      { data: null, error: null },
+    );
+    vi.mocked(createClient).mockResolvedValue(client as never);
+    vi.mocked(createServiceRoleClient).mockReturnValueOnce(client as never);
+    vi.mocked(createServiceRoleClient).mockReturnValue(
+      createMockSupabaseClient({
+        students: { data: { first_name: "Μαρία", last_name: "Π." }, error: null },
+      }) as never,
+    );
+    vi.mocked(gradeShortAnswerWithAI).mockResolvedValue(null);
+
+    const review = await submitQuizAttemptAction("quiz-1", [
+      { questionId: "q1", textAnswer: "x".repeat(MAX_SHORT_ANSWER_CHARS + 500) },
+    ]);
+
+    expect(review.answers[0].textAnswer).toHaveLength(MAX_SHORT_ANSWER_CHARS);
+    await afterCallbacks[0]();
+    expect(vi.mocked(gradeShortAnswerWithAI).mock.calls[0][0].textAnswer).toHaveLength(
+      MAX_SHORT_ANSWER_CHARS,
+    );
   });
 
   it("resolves an ambiguous retry's short answer synchronously so a real improvement isn't discarded", async () => {

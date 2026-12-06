@@ -27,6 +27,7 @@ import { QuizQuestionImage } from "@/components/quiz-question-image";
 import { QuizReviewAnswers } from "@/components/quiz-review-answers";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MAX_SHORT_ANSWER_CHARS } from "@/lib/quiz-limits";
 import type {
   QuizAnswerInput,
   QuizAttemptReview,
@@ -306,6 +307,7 @@ export function StudentQuizPanel({
                     })
                   }
                   placeholder={labels.yourAnswer}
+                  maxLength={MAX_SHORT_ANSWER_CHARS}
                 />
               ) : (
                 <RadioGroup
