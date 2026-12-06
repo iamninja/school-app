@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { signQuizImageUrls } from "@/lib/quiz-images";
 import { gradeShortAnswerWithAI } from "@/lib/ai-grading";
+import { MAX_SHORT_ANSWER_CHARS } from "@/lib/quiz-limits";
 import { explainWrongAnswer } from "@/lib/ai-explanation";
 import { quizLateBySeconds } from "@/lib/quiz-timing";
 import { applyShortAnswerGrade } from "@/lib/quiz-grading";
@@ -531,8 +532,14 @@ export async function submitQuizAttemptAction(
     optionsByQuestion.set(option.question_id, list);
   }
 
+  // The form stops at MAX_SHORT_ANSWER_CHARS; a crafted request is cut there.
   const answerByQuestion = new Map(
-    answers.map((answer) => [answer.questionId, answer]),
+    answers.map((answer) => [
+      answer.questionId,
+      typeof answer.textAnswer === "string"
+        ? { ...answer, textAnswer: answer.textAnswer.slice(0, MAX_SHORT_ANSWER_CHARS) }
+        : answer,
+    ]),
   );
 
   let totalScore = 0;
