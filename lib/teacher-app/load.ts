@@ -49,6 +49,7 @@ import {
   type DayProjection,
 } from "@/lib/teacher-app/day";
 import { normalizeGreekPhone } from "@/lib/teacher-app/phone";
+import { isNameDay } from "@/lib/name-days";
 import { lessonTimeLabel, timeToMinutes } from "@/lib/schedule-grid";
 
 /**
@@ -80,7 +81,18 @@ export type CompanionStudent = {
   gradeLevel: string;
   /** Primary parent first, then other parents, then the student; only usable numbers. */
   contacts?: CompanionContact[];
+  /** Their name day falls on the lesson's date (lib/name-days). */
+  nameDay?: boolean;
 };
+
+/** The students with their name day on `date`: id -> first name. */
+function nameDayStudentsOn(students: StudentRow[], date: string): Map<string, string> {
+  return new Map(
+    students
+      .filter((student) => isNameDay(student.first_name, date))
+      .map((student) => [student.id, student.first_name]),
+  );
+}
 
 type ClassRow = {
   id: string;
@@ -256,6 +268,7 @@ export async function loadDay(
     DayAttendanceRow & { calendar_event_id: string | null }
   >;
 
+  const nameDayStudents = nameDayStudentsOn(students, date);
   const today = athensToday();
   const [tasks, examBlocks] = await Promise.all([
     loadTasks(supabase, teacherId, date, date === today ? today : null),
@@ -289,6 +302,7 @@ export async function loadDay(
       projection,
       rosterByClass: rostersByClass(students),
       attendance: rows.filter((row) => row.calendar_event_id === null),
+      nameDayStudents,
     }),
     holidays: buildDayHolidays({ date, projection }),
     lessonTaskCounts,
@@ -305,6 +319,7 @@ export async function loadDay(
           .filter((row) => row.calendar_event_id !== null)
           .map((row) => [row.calendar_event_id!, row.status]),
       ),
+      nameDayStudents,
     }),
     ...neighbouringLessonDays({ date, projection }),
   };
@@ -397,6 +412,7 @@ export async function loadLesson(
         lastName: student.last_name,
         gradeLevel: student.grade_level ?? "",
         contacts: contactsFor(student),
+        nameDay: isNameDay(student.first_name, date),
       })),
     statuses: Object.fromEntries(
       (rows ?? []).map((row) => [
@@ -544,6 +560,7 @@ export async function loadOneOffLesson(
           lastName: studentRow.last_name,
           gradeLevel: studentRow.grade_level ?? "",
           contacts: contactsFor(studentRow),
+          nameDay: isNameDay(studentRow.first_name, event.event_date),
         }
       : null,
     studentName: event.student_name ?? "",

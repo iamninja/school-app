@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ContactMenu } from "@/components/teacher-app/contact-menu";
 import { TOAST_TOP } from "@/components/teacher-app/format";
 import type { CompanionStudent } from "@/lib/teacher-app/load";
+import { NameDayChip } from "@/components/teacher-app/name-day-chip";
 import type { AttendanceStatus } from "@/lib/attendance-records";
 import { getErrorMessage } from "@/lib/expected-error";
 import {
@@ -190,7 +191,10 @@ export function LessonAttendance({
           return (
             <li key={student.id} className="rounded-lg border border-border bg-card p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium">{fullName}</span>
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="truncate font-medium">{fullName}</span>
+                  {student.nameDay && <NameDayChip />}
+                </span>
                 {pending.has(student.id) ? (
                   <span className="flex shrink-0 items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
                     <CloudOff className="size-3.5" aria-hidden="true" />
