@@ -62,7 +62,8 @@ export function PayOnlineDialog({
   const [showCustom, setShowCustom] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isRedirecting, setIsRedirecting] = React.useState(false);
-  const [payerName, setPayerName] = React.useState("");
+  const [payerFirstName, setPayerFirstName] = React.useState("");
+  const [payerLastName, setPayerLastName] = React.useState("");
   const [payerAddress, setPayerAddress] =
     React.useState<AddressFormValue>(EMPTY_ADDRESS_FORM);
 
@@ -109,7 +110,8 @@ export function PayOnlineDialog({
   // whatever the family's file lacks is asked for here.
   const detailsValid =
     options !== null &&
-    (!options.needsName || payerName.trim().length > 0) &&
+    (!options.needsFirstName || payerFirstName.trim().length > 0) &&
+    (!options.needsLastName || payerLastName.trim().length > 0) &&
     (!options.needsAddress || addressFormError(payerAddress, true) === null);
   // Shown once the parent has started typing, never on an empty form.
   const addressHint =
@@ -136,9 +138,10 @@ export function PayOnlineDialog({
     setSubmitError(null);
     setIsRedirecting(true);
     const details: PayerDetails | undefined =
-      options?.needsName || options?.needsAddress
+      options?.needsFirstName || options?.needsLastName || options?.needsAddress
         ? {
-            name: options.needsName ? payerName.trim() : undefined,
+            firstName: options.needsFirstName ? payerFirstName.trim() : undefined,
+            lastName: options.needsLastName ? payerLastName.trim() : undefined,
             address: options.needsAddress ? payerAddress : undefined,
           }
         : undefined;
@@ -258,20 +261,33 @@ export function PayOnlineDialog({
               </button>
             )}
 
-            {(options.needsName || options.needsAddress) && (
+            {(options.needsFirstName ||
+              options.needsLastName ||
+              options.needsAddress) && (
               <div className="space-y-3 rounded-md border p-3">
                 <p className="text-xs text-muted-foreground">
                   Η απόδειξη πρέπει να γράφει το ονοματεπώνυμο και τη διεύθυνσή
                   σας. Τα αποθηκεύουμε για τις επόμενες αποδείξεις.
                 </p>
-                {options.needsName && (
+                {options.needsFirstName && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="pay-payer-name">Ονοματεπώνυμο</Label>
+                    <Label htmlFor="pay-payer-first-name">Όνομα</Label>
                     <Input
-                      id="pay-payer-name"
-                      autoComplete="name"
-                      value={payerName}
-                      onChange={(event) => setPayerName(event.target.value)}
+                      id="pay-payer-first-name"
+                      autoComplete="given-name"
+                      value={payerFirstName}
+                      onChange={(event) => setPayerFirstName(event.target.value)}
+                    />
+                  </div>
+                )}
+                {options.needsLastName && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pay-payer-last-name">Επώνυμο</Label>
+                    <Input
+                      id="pay-payer-last-name"
+                      autoComplete="family-name"
+                      value={payerLastName}
+                      onChange={(event) => setPayerLastName(event.target.value)}
                     />
                   </div>
                 )}

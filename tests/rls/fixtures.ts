@@ -32,14 +32,16 @@ export async function createFixtures() {
     {
       family_id: familyA.id,
       user_id: parentA1.id,
-      name: "Parent A1",
+      first_name: "Parent",
+      last_name: "A1",
       email: parentA1.email,
       is_primary: true,
     },
     {
       family_id: familyA.id,
       user_id: parentA2.id,
-      name: "Parent A2",
+      first_name: "Parent",
+      last_name: "A2",
       email: parentA2.email,
       is_primary: false,
     },
@@ -47,7 +49,8 @@ export async function createFixtures() {
   await admin.from("family_parents").insert({
     family_id: familyB.id,
     user_id: parentB1.id,
-    name: "Parent B1",
+    first_name: "Parent",
+    last_name: "B1",
     email: parentB1.email,
     is_primary: true,
   });

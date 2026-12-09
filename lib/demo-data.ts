@@ -803,6 +803,7 @@ export const DEMO_PARENT_DASHBOARD: ParentDashboardData = {
   parent: {
     id: "demo-parent-eleni",
     name: "Ελένη Παπαδοπούλου",
+    firstName: "Ελένη",
     email: "eleni.papadopoulou@example.com",
     phone: "6971234567",
     isPrimary: true,

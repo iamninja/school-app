@@ -43,6 +43,8 @@ import { parseTeacherSection } from "@/lib/teacher-sections";
 type FamilyParentRow = {
   id: string;
   name: string | null;
+  first_name: string | null;
+  last_name: string | null;
   email: string | null;
   phone: string | null;
   is_primary: boolean;
@@ -123,7 +125,7 @@ export default async function TeacherPage({
     supabase
       .from("students")
       .select(
-        "id, first_name, last_name, grade_level, email, phone, user_id, tuition_amount, created_at, family_id, withdrawn_at, families(id, address, address_street, address_number, address_postal_code, address_city, address_legacy, family_parents(id, name, email, phone, is_primary, user_id)), student_class_assignments(class_id)"
+        "id, first_name, last_name, grade_level, email, phone, user_id, tuition_amount, created_at, family_id, withdrawn_at, families(id, address, address_street, address_number, address_postal_code, address_city, address_legacy, family_parents(id, name, first_name, last_name, email, phone, is_primary, user_id)), student_class_assignments(class_id)"
       )
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false }),
@@ -204,10 +206,14 @@ export default async function TeacherPage({
       hasAccount: student.user_id != null,
       familyId: student.family_id,
       withdrawnAt: student.withdrawn_at,
+      parentFirstName: primaryParent?.first_name ?? "",
+      parentLastName: primaryParent?.last_name ?? "",
       parentName: primaryParent?.name ?? "",
       parentEmail: primaryParent?.email ?? "",
       parentPhone: primaryParent?.phone ?? "",
       parentHasAccount: primaryParent?.user_id != null,
+      parentTwoFirstName: secondaryParent?.first_name ?? "",
+      parentTwoLastName: secondaryParent?.last_name ?? "",
       parentTwoName: secondaryParent?.name ?? "",
       parentTwoEmail: secondaryParent?.email ?? "",
       parentTwoPhone: secondaryParent?.phone ?? "",

@@ -35,7 +35,8 @@ const OPTIONS: PaymentOptions = {
   customMin: 1,
   customMax: 2000,
   needsAddress: false,
-  needsName: false,
+  needsFirstName: false,
+  needsLastName: false,
 };
 
 /** A mock whose rpc answers per function name. */
@@ -125,16 +126,27 @@ describe("buildPaymentOptions", () => {
 
   it("asks for an address when the family has none, and for a name when the payer has none", async () => {
     useDb({ balance: 10, remaining: 0, address: null });
-    expect(await buildPaymentOptions("family-1", { name: "Μαρία" })).toMatchObject({
+    expect(
+      await buildPaymentOptions("family-1", { firstName: "Μαρία", lastName: "Παπαδοπούλου" }),
+    ).toMatchObject({
       needsAddress: true,
-      needsName: false,
+      needsFirstName: false,
+      needsLastName: false,
     });
 
     useDb({ balance: 10, remaining: 0 });
-    expect(await buildPaymentOptions("family-1", { name: "  " })).toMatchObject({
+    expect(
+      await buildPaymentOptions("family-1", { firstName: "Μαρία", lastName: "  " }),
+    ).toMatchObject({
       needsAddress: false,
-      needsName: true,
+      needsFirstName: false,
+      needsLastName: true,
     });
+
+    useDb({ balance: 10, remaining: 0 });
+    expect(
+      await buildPaymentOptions("family-1", { firstName: null, lastName: "Τσιούτσιος" }),
+    ).toMatchObject({ needsFirstName: true, needsLastName: false });
   });
 });
 
@@ -192,7 +204,12 @@ describe("startPayment", () => {
     choice: { kind: "balance" as const },
     via: "portal" as const,
     createdBy: "user-1",
-    payer: { name: "Μαρία Παπαδοπούλου", email: "maria@example.test" },
+    payer: {
+      parentId: "parent-1",
+      firstName: "Μαρία",
+      lastName: "Παπαδοπούλου",
+      email: "maria@example.test",
+    },
   };
 
   it("recomputes the amount on the server and returns Viva's checkout URL", async () => {
@@ -272,15 +289,58 @@ describe("startPayment", () => {
 
   it("uses a typed name when no payer name is on file, and refuses with neither", async () => {
     const db = useDb({ balance: 20, remaining: 0 });
-    const noName = { ...input, payer: { name: null, email: null } };
+    const noName = {
+      ...input,
+      payer: { parentId: null, firstName: null, lastName: null, email: null },
+    };
 
     await expect(startPayment(noName)).rejects.toThrow(/ονοματεπώνυμο/);
 
-    await startPayment({ ...noName, details: { name: "Γιώργος Παπαδόπουλος" } });
+    await startPayment({
+      ...noName,
+      details: { firstName: "Γιώργος", lastName: "Παπαδόπουλος" },
+    });
     const insert = chainsFor(db, "viva_payment_orders").find((c) => c.insert.mock.calls.length);
     expect(insert.insert).toHaveBeenCalledWith(
       expect.objectContaining({ recipient_name: "Γιώργος Παπαδόπουλος" }),
     );
+    // No parent row to save to.
+    expect(chainsFor(db, "family_parents")).toEqual([]);
+  });
+
+  it("refuses a receipt with only half the payer's name", async () => {
+    useDb({ balance: 20, remaining: 0 });
+    const halfName = { ...input, payer: { ...input.payer, lastName: null } };
+
+    await expect(startPayment(halfName)).rejects.toThrow(/ονοματεπώνυμο/);
+    expect(createPaymentOrder).not.toHaveBeenCalled();
+  });
+
+  it("completes a half name from what the parent typed and saves only the missing part", async () => {
+    const db = useDb({ balance: 20, remaining: 0 });
+
+    await startPayment({
+      ...input,
+      payer: { ...input.payer, firstName: "Βάνα", lastName: null },
+      // The part on file wins over anything typed for it.
+      details: { firstName: "Άλλη", lastName: "  Βγενοπούλου " },
+    });
+
+    const insert = chainsFor(db, "viva_payment_orders").find((c) => c.insert.mock.calls.length);
+    expect(insert.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ recipient_name: "Βάνα Βγενοπούλου" }),
+    );
+    const updates = chainsFor(db, "family_parents").filter((c) => c.update.mock.calls.length);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].update).toHaveBeenCalledWith({ last_name: "Βγενοπούλου" });
+    expect(updates[0].eq).toHaveBeenCalledWith("id", "parent-1");
+    expect(updates[0].is).toHaveBeenCalledWith("last_name", null);
+  });
+
+  it("doesn't touch the parent's row when their full name is on file", async () => {
+    const db = useDb({ balance: 20, remaining: 0 });
+    await startPayment({ ...input, details: { firstName: "Άλλη", lastName: "Άλλου" } });
+    expect(chainsFor(db, "family_parents")).toEqual([]);
   });
 
   it("refuses when Viva is not configured", async () => {

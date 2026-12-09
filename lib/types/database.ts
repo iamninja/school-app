@@ -48,6 +48,9 @@ export interface Student {
 export interface FamilyParent {
   id: string;
   family_id: string;
+  first_name: string | null;
+  last_name: string | null;
+  /** Generated "first last" (read-only); null when both parts are missing. */
   name: string | null;
   email: string | null;
   phone: string | null;
@@ -539,6 +542,8 @@ export interface ParentDashboardData {
   parent: {
     id: string;
     name: string | null;
+    /** family_parents.first_name - what the dashboard greets with. */
+    firstName: string | null;
     email: string | null;
     phone: string | null;
     isPrimary: boolean;

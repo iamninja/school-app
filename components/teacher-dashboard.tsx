@@ -135,6 +135,7 @@ import { weekdayLabelFromDate } from "@/lib/calendar-projection";
 import { lessonTimeLabel, slotWindow, SCHEDULE_ROWS } from "@/lib/schedule-grid";
 import { CLASS_GRADES, CLASS_GRADE_LABELS } from "@/lib/class-grades";
 import { formatEuro } from "@/lib/format-currency";
+import { missingNamePart } from "@/lib/person-name";
 import {
   deriveTuitionStatus,
   TUITION_STATUS_LABELS_EN,
@@ -283,11 +284,16 @@ type StudentItem = {
   hasAccount?: boolean;
   familyId?: string;
   withdrawnAt?: string | null;
+  /** Display name, "first last" (family_parents.name). */
   parentName: string;
+  parentFirstName?: string;
+  parentLastName?: string;
   parentEmail: string;
   parentPhone: string;
   parentHasAccount?: boolean;
   parentTwoName?: string;
+  parentTwoFirstName?: string;
+  parentTwoLastName?: string;
   parentTwoEmail?: string;
   parentTwoPhone?: string;
   parentTwoHasAccount?: boolean;
@@ -307,6 +313,20 @@ type FamilyItem = {
   addressLegacy?: string | null;
 };
 
+
+/**
+ * Flags a parent whose first or last name is missing (some were saved as one
+ * word before names were split): receipts need the full name.
+ */
+function ParentNameGap({ first, last }: { first?: string; last?: string }) {
+  const missing = missingNamePart(first, last);
+  if (!missing) return null;
+  return (
+    <span className="ml-1 text-xs font-normal text-amber-600 dark:text-amber-400">
+      ({missing === "last" ? "surname missing" : "first name missing"})
+    </span>
+  );
+}
 
 type TeacherDashboardProps = {
   initialClasses: Array<{
@@ -986,10 +1006,12 @@ export function TeacherDashboard({
     phone: "",
     familyMode: "new" as "new" | "existing",
     familyId: "",
-    parentName: "",
+    parentFirstName: "",
+    parentLastName: "",
     parentEmail: "",
     parentPhone: "",
-    parentTwoName: "",
+    parentTwoFirstName: "",
+    parentTwoLastName: "",
     parentTwoEmail: "",
     parentTwoPhone: "",
     tuitionAmount: "",
@@ -1020,10 +1042,12 @@ export function TeacherDashboard({
     gradeLevel: "",
     email: "",
     phone: "",
-    parentName: "",
+    parentFirstName: "",
+    parentLastName: "",
     parentEmail: "",
     parentPhone: "",
-    parentTwoName: "",
+    parentTwoFirstName: "",
+    parentTwoLastName: "",
     parentTwoEmail: "",
     parentTwoPhone: "",
     tuitionAmount: "",
@@ -1703,9 +1727,21 @@ export function TeacherDashboard({
         errors.familyId = true;
       }
     } else {
-      if (!studentForm.parentName.trim()) {
-        missingFields.push("Parent name");
-        errors.parentName = true;
+      if (!studentForm.parentFirstName.trim()) {
+        missingFields.push("Parent first name");
+        errors.parentFirstName = true;
+      }
+      if (!studentForm.parentLastName.trim()) {
+        missingFields.push("Parent last name");
+        errors.parentLastName = true;
+      }
+      if (
+        Boolean(studentForm.parentTwoFirstName.trim()) !==
+        Boolean(studentForm.parentTwoLastName.trim())
+      ) {
+        missingFields.push("Second parent's full name");
+        errors.parentTwoFirstName = !studentForm.parentTwoFirstName.trim();
+        errors.parentTwoLastName = !studentForm.parentTwoLastName.trim();
       }
       if (!studentForm.parentEmail.trim()) {
         missingFields.push("Parent email");
@@ -1747,10 +1783,12 @@ export function TeacherDashboard({
               gradeLevel: studentForm.gradeLevel.trim(),
               email: studentForm.email.trim(),
               phone: studentForm.phone.trim(),
-              parentName: studentForm.parentName.trim(),
+              parentFirstName: studentForm.parentFirstName.trim(),
+              parentLastName: studentForm.parentLastName.trim(),
               parentEmail: studentForm.parentEmail.trim(),
               parentPhone: studentForm.parentPhone.trim(),
-              parentTwoName: studentForm.parentTwoName.trim(),
+              parentTwoFirstName: studentForm.parentTwoFirstName.trim(),
+              parentTwoLastName: studentForm.parentTwoLastName.trim(),
               parentTwoEmail: studentForm.parentTwoEmail.trim(),
               parentTwoPhone: studentForm.parentTwoPhone.trim(),
               familyAddress: newFamilyAddress,
@@ -1809,10 +1847,12 @@ export function TeacherDashboard({
       phone: "",
       familyMode: "new",
       familyId: "",
-      parentName: "",
+      parentFirstName: "",
+      parentLastName: "",
       parentEmail: "",
       parentPhone: "",
-      parentTwoName: "",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
       tuitionAmount: "",
@@ -1927,10 +1967,12 @@ export function TeacherDashboard({
       gradeLevel: student.gradeLevel,
       email: student.email,
       phone: student.phone ?? "",
-      parentName: student.parentName,
+      parentFirstName: student.parentFirstName ?? "",
+      parentLastName: student.parentLastName ?? "",
       parentEmail: student.parentEmail,
       parentPhone: student.parentPhone,
-      parentTwoName: student.parentTwoName ?? "",
+      parentTwoFirstName: student.parentTwoFirstName ?? "",
+      parentTwoLastName: student.parentTwoLastName ?? "",
       parentTwoEmail: student.parentTwoEmail ?? "",
       parentTwoPhone: student.parentTwoPhone ?? "",
       tuitionAmount: student.tuitionAmount,
@@ -1982,9 +2024,23 @@ export function TeacherDashboard({
       missingFields.push("Email");
       errors.email = true;
     }
-    if (!editStudentForm.parentName.trim()) {
+    // Both parts for a new name; parents saved before the first/last split
+    // may still miss one, which mustn't block editing the student.
+    if (
+      !editStudentForm.parentFirstName.trim() &&
+      !editStudentForm.parentLastName.trim()
+    ) {
       missingFields.push("Parent name");
-      errors.parentName = true;
+      errors.parentFirstName = true;
+      errors.parentLastName = true;
+    }
+    if (
+      Boolean(editStudentForm.parentTwoFirstName.trim()) !==
+      Boolean(editStudentForm.parentTwoLastName.trim())
+    ) {
+      missingFields.push("Second parent's full name");
+      errors.parentTwoFirstName = !editStudentForm.parentTwoFirstName.trim();
+      errors.parentTwoLastName = !editStudentForm.parentTwoLastName.trim();
     }
     if (!editStudentForm.parentEmail.trim()) {
       missingFields.push("Parent email");
@@ -2014,10 +2070,12 @@ export function TeacherDashboard({
         email: editStudentForm.email.trim(),
         phone: editStudentForm.phone.trim(),
         tuitionAmount: editStudentForm.tuitionAmount.trim(),
-        parentName: editStudentForm.parentName.trim(),
+        parentFirstName: editStudentForm.parentFirstName.trim(),
+        parentLastName: editStudentForm.parentLastName.trim(),
         parentEmail: editStudentForm.parentEmail.trim(),
         parentPhone: editStudentForm.parentPhone.trim(),
-        parentTwoName: editStudentForm.parentTwoName.trim(),
+        parentTwoFirstName: editStudentForm.parentTwoFirstName.trim(),
+        parentTwoLastName: editStudentForm.parentTwoLastName.trim(),
         parentTwoEmail: editStudentForm.parentTwoEmail.trim(),
         parentTwoPhone: editStudentForm.parentTwoPhone.trim(),
         familyAddress: editFamilyAddress.dirty ? editFamilyAddress.value : undefined,
@@ -2040,9 +2098,13 @@ export function TeacherDashboard({
             gradeLevel: updated.gradeLevel,
             email: updated.email,
             phone: updated.phone,
+            parentFirstName: updated.parentFirstName,
+            parentLastName: updated.parentLastName,
             parentName: updated.parentName,
             parentEmail: updated.parentEmail,
             parentPhone: updated.parentPhone,
+            parentTwoFirstName: updated.parentTwoFirstName,
+            parentTwoLastName: updated.parentTwoLastName,
             parentTwoName: updated.parentTwoName,
             parentTwoEmail: updated.parentTwoEmail,
             parentTwoPhone: updated.parentTwoPhone,
@@ -2061,9 +2123,13 @@ export function TeacherDashboard({
         if (student.familyId === updated.familyId) {
           return {
             ...student,
+            parentFirstName: updated.parentFirstName,
+            parentLastName: updated.parentLastName,
             parentName: updated.parentName,
             parentEmail: updated.parentEmail,
             parentPhone: updated.parentPhone,
+            parentTwoFirstName: updated.parentTwoFirstName,
+            parentTwoLastName: updated.parentTwoLastName,
             parentTwoName: updated.parentTwoName,
             parentTwoEmail: updated.parentTwoEmail,
             parentTwoPhone: updated.parentTwoPhone,
@@ -3294,6 +3360,10 @@ export function TeacherDashboard({
                               <div>
                                 <div className="text-sm font-medium">
                                   {student.parentName || "Not set"}
+                                  <ParentNameGap
+                                    first={student.parentFirstName}
+                                    last={student.parentLastName}
+                                  />
                                 </div>
                                 <div className="text-xs text-muted-foreground">
                                   {student.parentEmail || "No email"} •{" "}
@@ -3761,19 +3831,38 @@ export function TeacherDashboard({
                         <div>
                       <div className="mt-3 grid gap-4 sm:grid-cols-2">
                         <div className="space-y-2">
-                          <Label htmlFor="parent-name">Parent name</Label>
+                          <Label htmlFor="parent-first-name">Parent first name</Label>
                           <Input
-                            id="parent-name"
-                            value={studentForm.parentName}
+                            id="parent-first-name"
+                            value={studentForm.parentFirstName}
                             onChange={(event) =>
                               handleStudentChange(
-                                "parentName",
+                                "parentFirstName",
                                 event.target.value,
                               )
                             }
-                            placeholder="e.g. Jordan Carter"
+                            placeholder="e.g. Jordan"
                             className={
-                              studentFormErrors.parentName
+                              studentFormErrors.parentFirstName
+                                ? "border-red-500 focus-visible:ring-red-500"
+                                : ""
+                            }
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="parent-last-name">Parent last name</Label>
+                          <Input
+                            id="parent-last-name"
+                            value={studentForm.parentLastName}
+                            onChange={(event) =>
+                              handleStudentChange(
+                                "parentLastName",
+                                event.target.value,
+                              )
+                            }
+                            placeholder="e.g. Carter"
+                            className={
+                              studentFormErrors.parentLastName
                                 ? "border-red-500 focus-visible:ring-red-500"
                                 : ""
                             }
@@ -3802,7 +3891,7 @@ export function TeacherDashboard({
                             Doesn&apos;t need to be a real inbox — it&apos;s just their login. Update it anytime.
                           </p>
                         </div>
-                        <div className="space-y-2 sm:col-span-2">
+                        <div className="space-y-2">
                           <Label htmlFor="parent-phone">Parent phone</Label>
                           <Input
                             id="parent-phone"
@@ -3829,17 +3918,31 @@ export function TeacherDashboard({
                           </div>
                           <div className="mt-3 grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                              <Label htmlFor="parent-two-name">Name</Label>
+                              <Label htmlFor="parent-two-first-name">First name</Label>
                               <Input
-                                id="parent-two-name"
-                                value={studentForm.parentTwoName}
+                                id="parent-two-first-name"
+                                value={studentForm.parentTwoFirstName}
                                 onChange={(event) =>
                                   handleStudentChange(
-                                    "parentTwoName",
+                                    "parentTwoFirstName",
                                     event.target.value,
                                   )
                                 }
-                                placeholder="e.g. Jamie Carter"
+                                placeholder="e.g. Jamie"
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="parent-two-last-name">Last name</Label>
+                              <Input
+                                id="parent-two-last-name"
+                                value={studentForm.parentTwoLastName}
+                                onChange={(event) =>
+                                  handleStudentChange(
+                                    "parentTwoLastName",
+                                    event.target.value,
+                                  )
+                                }
+                                placeholder="e.g. Carter"
                               />
                             </div>
                             <div className="space-y-2">
@@ -3857,7 +3960,7 @@ export function TeacherDashboard({
                                 placeholder="parent2@email.com"
                               />
                             </div>
-                            <div className="space-y-2 sm:col-span-2">
+                            <div className="space-y-2">
                               <Label htmlFor="parent-two-phone">Phone</Label>
                               <Input
                                 id="parent-two-phone"
@@ -4046,7 +4149,13 @@ export function TeacherDashboard({
                             {student.gradeLevel || "N/A"}
                           </TableCell>
                           <TableCell>
-                            <div>{student.parentName || "Not set"}</div>
+                            <div>
+                              {student.parentName || "Not set"}
+                              <ParentNameGap
+                                first={student.parentFirstName}
+                                last={student.parentLastName}
+                              />
+                            </div>
                             <div className="text-xs text-muted-foreground">
                               {student.parentPhone || "No phone"}
                             </div>
@@ -4256,20 +4365,36 @@ export function TeacherDashboard({
                       })()}
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-2">
-                          <Label htmlFor="edit-parent-name">
-                            Parent name
-                          </Label>
+                          <Label htmlFor="edit-parent-first-name">Parent first name</Label>
                           <Input
-                            id="edit-parent-name"
-                            value={editStudentForm.parentName}
+                            id="edit-parent-first-name"
+                            value={editStudentForm.parentFirstName}
                             onChange={(event) =>
                               handleEditStudentChange(
-                                "parentName",
+                                "parentFirstName",
                                 event.target.value,
                               )
                             }
                             className={
-                              editStudentFormErrors.parentName
+                              editStudentFormErrors.parentFirstName
+                                ? "border-red-500 focus-visible:ring-red-500"
+                                : ""
+                            }
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="edit-parent-last-name">Parent last name</Label>
+                          <Input
+                            id="edit-parent-last-name"
+                            value={editStudentForm.parentLastName}
+                            onChange={(event) =>
+                              handleEditStudentChange(
+                                "parentLastName",
+                                event.target.value,
+                              )
+                            }
+                            className={
+                              editStudentFormErrors.parentLastName
                                 ? "border-red-500 focus-visible:ring-red-500"
                                 : ""
                             }
@@ -4299,7 +4424,7 @@ export function TeacherDashboard({
                             Doesn&apos;t need to be a real inbox — it&apos;s just their login. If they already have an account, reset it after changing this so they can register with the new address.
                           </p>
                         </div>
-                        <div className="space-y-2 sm:col-span-2">
+                        <div className="space-y-2">
                           <Label htmlFor="edit-parent-phone">
                             Parent phone
                           </Label>
@@ -4327,15 +4452,26 @@ export function TeacherDashboard({
                           </div>
                           <div className="mt-3 grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                              <Label htmlFor="edit-parent-two-name">
-                                Name
-                              </Label>
+                              <Label htmlFor="edit-parent-two-first-name">First name</Label>
                               <Input
-                                id="edit-parent-two-name"
-                                value={editStudentForm.parentTwoName}
+                                id="edit-parent-two-first-name"
+                                value={editStudentForm.parentTwoFirstName}
                                 onChange={(event) =>
                                   handleEditStudentChange(
-                                    "parentTwoName",
+                                    "parentTwoFirstName",
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor="edit-parent-two-last-name">Last name</Label>
+                              <Input
+                                id="edit-parent-two-last-name"
+                                value={editStudentForm.parentTwoLastName}
+                                onChange={(event) =>
+                                  handleEditStudentChange(
+                                    "parentTwoLastName",
                                     event.target.value,
                                   )
                                 }
@@ -4357,7 +4493,7 @@ export function TeacherDashboard({
                                 }
                               />
                             </div>
-                            <div className="space-y-2 sm:col-span-2">
+                            <div className="space-y-2">
                               <Label htmlFor="edit-parent-two-phone">
                                 Phone
                               </Label>

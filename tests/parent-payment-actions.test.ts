@@ -28,7 +28,13 @@ function asParent(parentRow: unknown, user: { id: string } | null = { id: "user-
   );
 }
 
-const PARENT = { family_id: "family-1", name: "Μαρία", email: "maria@example.test" };
+const PARENT = {
+  id: "parent-1",
+  family_id: "family-1",
+  first_name: "Μαρία",
+  last_name: null,
+  email: "maria@example.test",
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -40,7 +46,10 @@ describe("parent payment actions", () => {
     asParent(PARENT);
     const result = await getParentPaymentOptionsAction();
     expect(result).toEqual({ success: true, data: { balanceDue: 10 } });
-    expect(buildPaymentOptions).toHaveBeenCalledWith("family-1", expect.anything());
+    expect(buildPaymentOptions).toHaveBeenCalledWith(
+      "family-1",
+      expect.objectContaining({ firstName: "Μαρία", lastName: null }),
+    );
   });
 
   it("starts a portal payment for the parent's family with only the chosen option", async () => {
@@ -55,7 +64,12 @@ describe("parent payment actions", () => {
       choice: { kind: "prepay", months: 2 },
       via: "portal",
       createdBy: "user-1",
-      payer: { name: "Μαρία", email: "maria@example.test" },
+      payer: {
+        parentId: "parent-1",
+        firstName: "Μαρία",
+        lastName: null,
+        email: "maria@example.test",
+      },
     });
   });
 
@@ -68,13 +82,15 @@ describe("parent payment actions", () => {
         postalCode: "10563",
         city: "Αθήνα",
       },
-      name: 42 as unknown as string,
+      firstName: 42 as unknown as string,
+      lastName: "Παπαδοπούλου",
     });
     expect(startPayment).toHaveBeenCalledWith(
       expect.objectContaining({
         details: {
           address: { street: "Ερμού", number: undefined, postalCode: "10563", city: "Αθήνα" },
-          name: undefined,
+          firstName: undefined,
+          lastName: "Παπαδοπούλου",
         },
       }),
     );
@@ -86,7 +102,7 @@ describe("parent payment actions", () => {
       address: "Ερμού 1, 10563 Αθήνα" as unknown as { street: string },
     });
     expect(startPayment).toHaveBeenCalledWith(
-      expect.objectContaining({ details: { address: undefined, name: undefined } }),
+      expect.objectContaining({ details: { address: undefined, firstName: undefined, lastName: undefined } }),
     );
   });
 

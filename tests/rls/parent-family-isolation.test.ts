@@ -43,6 +43,38 @@ describe("RLS: parent/family isolation", () => {
     expect(data).toHaveLength(2);
   });
 
+  it("keeps family_parents.name as a generated first + last name that can't be written", async () => {
+    const { data } = await parentA1
+      .from("family_parents")
+      .select("first_name, last_name, name")
+      .eq("user_id", fixtures.parentA1.id)
+      .single();
+    expect(data).toEqual({ first_name: "Parent", last_name: "A1", name: "Parent A1" });
+
+    const { error } = await teacherA
+      .from("family_parents")
+      .update({ name: "Someone Else" })
+      .eq("user_id", fixtures.parentA1.id);
+    expect(error).not.toBeNull();
+
+    // A missing part leaves no stray space; both missing gives null.
+    const admin = serviceClient();
+    const { data: lone } = await admin
+      .from("family_parents")
+      .insert({ family_id: fixtures.familyB.id, last_name: "Μόνο" })
+      .select("id, name")
+      .single();
+    expect(lone?.name).toBe("Μόνο");
+    const { data: blank } = await admin
+      .from("family_parents")
+      .update({ last_name: null })
+      .eq("id", lone!.id)
+      .select("name")
+      .single();
+    expect(blank?.name).toBeNull();
+    await admin.from("family_parents").delete().eq("id", lone!.id);
+  });
+
   it("lets a parent see quiz questions once their child has handed the quiz in, but not an unrelated family's", async () => {
     const admin = serviceClient();
     const before = await parentA1

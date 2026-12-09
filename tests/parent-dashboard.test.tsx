@@ -116,6 +116,26 @@ describe("ParentDashboard", () => {
     expect(screen.getByText(/εξοφλημένο/i)).toBeInTheDocument();
   });
 
+  it("greets by first_name, not the first word of the full name", () => {
+    const { unmount } = render(
+      <ParentDashboard
+        {...baseProps}
+        parent={{ ...baseProps.parent, name: "Παπαδοπούλου Μαρία", firstName: "Μαρία" }}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Καλωσήρθατε, Μαρία\.$/);
+    unmount();
+
+    // Only a surname on file: no name rather than the surname.
+    render(
+      <ParentDashboard
+        {...baseProps}
+        parent={{ ...baseProps.parent, name: "Τσιούτσιος", firstName: null }}
+      />,
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Καλωσήρθατε\.$/);
+  });
+
   it("shows a message when the student has no classes", () => {
     render(<ParentDashboard {...baseProps} />);
 

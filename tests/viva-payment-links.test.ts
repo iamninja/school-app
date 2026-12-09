@@ -35,7 +35,15 @@ function useAdmin(link: unknown, afm: string | null = "123456789") {
   const client = createMockSupabaseClient({
     family_payment_links: { data: link, error: null },
     family_parents: {
-      data: [{ name: "Μαρία Παπαδοπούλου", email: "maria@example.test", is_primary: true }],
+      data: [
+        {
+          id: "parent-1",
+          first_name: "Μαρία",
+          last_name: "Παπαδοπούλου",
+          email: "maria@example.test",
+          is_primary: true,
+        },
+      ],
       error: null,
     },
     students: { data: [{ last_name: "Παπαδόπουλος" }], error: null },
@@ -81,7 +89,12 @@ describe("resolvePaymentLink", () => {
       surname: "Παπαδόπουλος",
       businessName: "Modus",
       businessAfm: "123456789",
-      payer: { name: "Μαρία Παπαδοπούλου", email: "maria@example.test" },
+      payer: {
+        parentId: "parent-1",
+        firstName: "Μαρία",
+        lastName: "Παπαδοπούλου",
+        email: "maria@example.test",
+      },
     });
   });
 });
@@ -120,7 +133,12 @@ describe("payment link actions (no login)", () => {
       choice: { kind: "balance" },
       via: "link",
       createdBy: null,
-      payer: { name: "Μαρία Παπαδοπούλου", email: "maria@example.test" },
+      payer: {
+        parentId: "parent-1",
+        firstName: "Μαρία",
+        lastName: "Παπαδοπούλου",
+        email: "maria@example.test",
+      },
     });
   });
 
@@ -128,7 +146,7 @@ describe("payment link actions (no login)", () => {
     useAdmin({ family_id: "family-1" });
     await startLinkPaymentAction(TOKEN, { kind: "balance" }, { address: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" } });
     expect(startPayment).toHaveBeenCalledWith(
-      expect.objectContaining({ details: { address: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" }, name: undefined } }),
+      expect.objectContaining({ details: { address: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" }, firstName: undefined, lastName: undefined } }),
     );
   });
 

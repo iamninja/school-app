@@ -113,14 +113,14 @@ begin
   select id into student_lina from public.students where teacher_id = v_teacher_id and first_name = 'Lina' limit 1;
   select id into student_mateo from public.students where teacher_id = v_teacher_id and first_name = 'Mateo' limit 1;
 
-  insert into public.family_parents (family_id, name, email, phone, is_primary)
+  insert into public.family_parents (family_id, first_name, last_name, email, phone, is_primary)
   values
-    (family_olivia, 'Hannah Nguyen', 'hannah.nguyen@example.com', '(555) 210-1111', true),
-    (family_olivia, 'Minh Nguyen', 'minh.nguyen@example.com', '(555) 210-2222', false),
-    (family_jayden, 'Avery Cole', 'avery.cole@example.com', '(555) 210-3333', true),
-    (family_noah, 'Grace Kim', 'grace.kim@example.com', '(555) 210-4444', true),
-    (family_lina, 'Priya Patel', 'priya.patel@example.com', '(555) 210-5555', true),
-    (family_mateo, 'Sofia Santos', 'sofia.santos@example.com', '(555) 210-6666', true);
+    (family_olivia, 'Hannah', 'Nguyen', 'hannah.nguyen@example.com', '(555) 210-1111', true),
+    (family_olivia, 'Minh', 'Nguyen', 'minh.nguyen@example.com', '(555) 210-2222', false),
+    (family_jayden, 'Avery', 'Cole', 'avery.cole@example.com', '(555) 210-3333', true),
+    (family_noah, 'Grace', 'Kim', 'grace.kim@example.com', '(555) 210-4444', true),
+    (family_lina, 'Priya', 'Patel', 'priya.patel@example.com', '(555) 210-5555', true),
+    (family_mateo, 'Sofia', 'Santos', 'sofia.santos@example.com', '(555) 210-6666', true);
 
   insert into public.student_class_assignments (student_id, class_id)
   values

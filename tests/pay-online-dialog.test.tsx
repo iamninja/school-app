@@ -12,7 +12,8 @@ const BASE: PaymentOptions = {
   customMin: 1,
   customMax: 2000,
   needsAddress: false,
-  needsName: false,
+  needsFirstName: false,
+  needsLastName: false,
 };
 
 function setup(options: Partial<PaymentOptions>) {
@@ -61,24 +62,43 @@ describe("PayOnlineDialog - customer details for the receipt", () => {
         { kind: "balance" },
         {
           address: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
-          name: undefined,
+          firstName: undefined,
+          lastName: undefined,
         },
       ),
     );
   });
 
-  it("requires the name when no payer name is on file", async () => {
-    const { startPayment, user } = setup({ needsName: true });
+  it("requires both name parts when no payer name is on file", async () => {
+    const { startPayment, user } = setup({ needsFirstName: true, needsLastName: true });
     const pay = await screen.findByRole("button", { name: /Πληρωμή 80,00/ });
     expect(pay).toBeDisabled();
 
-    await user.type(screen.getByLabelText("Ονοματεπώνυμο"), "Γιώργος Παπαδόπουλος");
+    await user.type(screen.getByLabelText("Όνομα"), "Γιώργος");
+    expect(pay).toBeDisabled();
+    await user.type(screen.getByLabelText("Επώνυμο"), "Παπαδόπουλος");
     await user.click(pay);
 
     await waitFor(() =>
       expect(startPayment).toHaveBeenCalledWith(
         { kind: "balance" },
-        { name: "Γιώργος Παπαδόπουλος", address: undefined },
+        { firstName: "Γιώργος", lastName: "Παπαδόπουλος", address: undefined },
+      ),
+    );
+  });
+
+  it("asks only for the missing surname when the first name is on file", async () => {
+    const { startPayment, user } = setup({ needsLastName: true });
+    const pay = await screen.findByRole("button", { name: /Πληρωμή 80,00/ });
+
+    expect(screen.queryByLabelText("Όνομα")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Επώνυμο"), "Βγενοπούλου");
+    await user.click(pay);
+
+    await waitFor(() =>
+      expect(startPayment).toHaveBeenCalledWith(
+        { kind: "balance" },
+        { firstName: undefined, lastName: "Βγενοπούλου", address: undefined },
       ),
     );
   });

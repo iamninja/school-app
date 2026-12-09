@@ -20,7 +20,13 @@ export interface LinkFamily {
   businessName: string | null;
   /** The business ΑΦΜ, shown for direct IRIS payments; null unless it is 9 digits. */
   businessAfm: string | null;
-  payer: { name: string | null; email: string | null };
+  /** The family's primary parent: row id (null if none), name parts, email. */
+  payer: {
+    parentId: string | null;
+    firstName: string | null;
+    lastName: string | null;
+    email: string | null;
+  };
 }
 
 /** The family a link token belongs to, or null for an unknown/revoked one. */
@@ -42,7 +48,7 @@ export async function resolvePaymentLink(token: string): Promise<LinkFamily | nu
   const [{ data: parents }, { data: students }, { data: business }] = await Promise.all([
     admin
       .from("family_parents")
-      .select("name, email, is_primary")
+      .select("id, first_name, last_name, email, is_primary")
       .eq("family_id", familyId)
       .order("is_primary", { ascending: false })
       .limit(1),
@@ -56,13 +62,25 @@ export async function resolvePaymentLink(token: string): Promise<LinkFamily | nu
     admin.from("business_profile").select("business_name, afm").eq("id", 1).maybeSingle(),
   ]);
 
-  const primary = parents?.[0] as { name: string | null; email: string | null } | undefined;
+  const primary = parents?.[0] as
+    | {
+        id: string;
+        first_name: string | null;
+        last_name: string | null;
+        email: string | null;
+      }
+    | undefined;
 
   return {
     familyId,
     surname: (students?.[0]?.last_name as string | undefined) ?? null,
     businessName: (business?.business_name as string | undefined) ?? null,
     businessAfm: irisAfm(business?.afm as string | null | undefined),
-    payer: { name: primary?.name ?? null, email: primary?.email ?? null },
+    payer: {
+      parentId: primary?.id ?? null,
+      firstName: primary?.first_name ?? null,
+      lastName: primary?.last_name ?? null,
+      email: primary?.email ?? null,
+    },
   };
 }

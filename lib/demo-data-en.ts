@@ -798,6 +798,7 @@ export const DEMO_EN_PARENT_DASHBOARD: ParentDashboardData = {
   parent: {
     id: "demo-en-parent-lisa",
     name: "Lisa Johnson",
+    firstName: "Lisa",
     email: "lisa.johnson@example.com",
     phone: "555-123-4567",
     isPrimary: true,
