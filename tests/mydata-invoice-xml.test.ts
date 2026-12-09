@@ -14,6 +14,7 @@ const business: BusinessProfile = {
   doy: "Α ΑΘΗΝΩΝ",
   activity_code: "85.59",
   address: "Οδός 1",
+  street_number: null,
   city: "Αθήνα",
   postal_code: "12345",
   phone: "2100000000",

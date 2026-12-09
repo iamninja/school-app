@@ -73,6 +73,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { AddressFields } from "@/components/address-fields";
+import {
+  EMPTY_ADDRESS_FORM,
+  addressFormFrom,
+  formatAddress,
+  type AddressFormValue,
+  type StructuredAddress,
+} from "@/lib/address";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -284,6 +292,7 @@ type StudentItem = {
   parentTwoPhone?: string;
   parentTwoHasAccount?: boolean;
   familyAddress?: string;
+  familyStructuredAddress?: StructuredAddress | null;
   tuitionAmount: string;
   assignedClassIds: string[];
 };
@@ -294,6 +303,8 @@ type FamilyItem = {
   parentEmails: string[];
   studentNames: string[];
   address?: string | null;
+  structuredAddress?: StructuredAddress | null;
+  addressLegacy?: string | null;
 };
 
 
@@ -981,10 +992,11 @@ export function TeacherDashboard({
     parentTwoName: "",
     parentTwoEmail: "",
     parentTwoPhone: "",
-    familyAddress: "",
     tuitionAmount: "",
     assignedClassIds: [] as string[],
   });
+  const [newFamilyAddress, setNewFamilyAddress] =
+    React.useState<AddressFormValue>(EMPTY_ADDRESS_FORM);
   const [students, setStudents] =
     React.useState<StudentItem[]>(initialStudents);
   const [families, setFamilies] =
@@ -1014,9 +1026,16 @@ export function TeacherDashboard({
     parentTwoName: "",
     parentTwoEmail: "",
     parentTwoPhone: "",
-    familyAddress: "",
     tuitionAmount: "",
   });
+  // The family's address in the edit dialog. Sent only when the teacher
+  // changed it (or confirmed a split old address), so an old one-line
+  // address is never half-split behind their back.
+  const [editFamilyAddress, setEditFamilyAddress] = React.useState<{
+    value: AddressFormValue;
+    legacy: string | null;
+    dirty: boolean;
+  }>({ value: EMPTY_ADDRESS_FORM, legacy: null, dirty: false });
   const [showEditSecondParent, setShowEditSecondParent] =
     React.useState(false);
   const [editStudentFormErrors, setEditStudentFormErrors] = React.useState<
@@ -1734,7 +1753,7 @@ export function TeacherDashboard({
               parentTwoName: studentForm.parentTwoName.trim(),
               parentTwoEmail: studentForm.parentTwoEmail.trim(),
               parentTwoPhone: studentForm.parentTwoPhone.trim(),
-              familyAddress: studentForm.familyAddress.trim(),
+              familyAddress: newFamilyAddress,
               tuitionAmount: studentForm.tuitionAmount.trim(),
               assignedClassIds: studentForm.assignedClassIds,
             },
@@ -1777,6 +1796,8 @@ export function TeacherDashboard({
           ),
           studentNames: [`${created.firstName} ${created.lastName}`],
           address: created.familyAddress || null,
+          structuredAddress: created.familyStructuredAddress,
+          addressLegacy: null,
         },
       ];
     });
@@ -1794,10 +1815,10 @@ export function TeacherDashboard({
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
-      familyAddress: "",
       tuitionAmount: "",
       assignedClassIds: [],
     });
+    setNewFamilyAddress(EMPTY_ADDRESS_FORM);
     setStudentFormErrors({});
     setShowSecondParent(false);
     setIsAddStudentOpen(false);
@@ -1912,8 +1933,17 @@ export function TeacherDashboard({
       parentTwoName: student.parentTwoName ?? "",
       parentTwoEmail: student.parentTwoEmail ?? "",
       parentTwoPhone: student.parentTwoPhone ?? "",
-      familyAddress: student.familyAddress ?? "",
       tuitionAmount: student.tuitionAmount,
+    });
+    const family = families.find((item) => item.id === student.familyId);
+    const initialAddress = addressFormFrom(
+      family?.structuredAddress ?? student.familyStructuredAddress,
+      family?.addressLegacy,
+    );
+    setEditFamilyAddress({
+      value: initialAddress.value,
+      legacy: initialAddress.fromLegacy ? (family?.addressLegacy ?? null) : null,
+      dirty: false,
     });
     setShowEditSecondParent(
       Boolean(
@@ -1990,7 +2020,7 @@ export function TeacherDashboard({
         parentTwoName: editStudentForm.parentTwoName.trim(),
         parentTwoEmail: editStudentForm.parentTwoEmail.trim(),
         parentTwoPhone: editStudentForm.parentTwoPhone.trim(),
-        familyAddress: editStudentForm.familyAddress.trim(),
+        familyAddress: editFamilyAddress.dirty ? editFamilyAddress.value : undefined,
       });
     } catch (error: unknown) {
       toast.error(
@@ -2016,7 +2046,12 @@ export function TeacherDashboard({
             parentTwoName: updated.parentTwoName,
             parentTwoEmail: updated.parentTwoEmail,
             parentTwoPhone: updated.parentTwoPhone,
-            familyAddress: updated.familyAddress,
+            ...(updated.familyAddress !== undefined
+              ? {
+                  familyAddress: updated.familyAddress,
+                  familyStructuredAddress: updated.familyStructuredAddress,
+                }
+              : {}),
             tuitionAmount: updated.tuitionAmount,
           };
         }
@@ -2032,7 +2067,12 @@ export function TeacherDashboard({
             parentTwoName: updated.parentTwoName,
             parentTwoEmail: updated.parentTwoEmail,
             parentTwoPhone: updated.parentTwoPhone,
-            familyAddress: updated.familyAddress,
+            ...(updated.familyAddress !== undefined
+              ? {
+                  familyAddress: updated.familyAddress,
+                  familyStructuredAddress: updated.familyStructuredAddress,
+                }
+              : {}),
           };
         }
         return student;
@@ -2050,7 +2090,13 @@ export function TeacherDashboard({
                 updated.parentEmail,
                 updated.parentTwoEmail,
               ].filter((email): email is string => Boolean(email)),
-              address: updated.familyAddress || null,
+              ...(updated.familyAddress !== undefined
+                ? {
+                    address: updated.familyAddress || null,
+                    structuredAddress: updated.familyStructuredAddress ?? null,
+                    addressLegacy: null,
+                  }
+                : {}),
             }
           : family,
       ),
@@ -3837,17 +3883,13 @@ export function TeacherDashboard({
                         {showSecondParent ? "Remove" : "Add"} second parent
                       </Button>
                       <div className="mt-4 space-y-2">
-                        <Label htmlFor="family-address">
+                        <p className="text-sm font-medium">
                           Family address (for receipts)
-                        </Label>
-                        <Input
-                          id="family-address"
-                          value={studentForm.familyAddress}
-                          onChange={(event) =>
-                            handleStudentChange("familyAddress", event.target.value)
-                          }
-                          placeholder="Οδός αριθμός, ΤΚ Πόλη"
-                          maxLength={200}
+                        </p>
+                        <AddressFields
+                          idPrefix="family-address"
+                          value={newFamilyAddress}
+                          onChange={setNewFamilyAddress}
                         />
                         <p className="text-xs text-muted-foreground">
                           Every receipt must show the customer&apos;s address.
@@ -4345,22 +4387,24 @@ export function TeacherDashboard({
                         parent
                       </Button>
                       <div className="mt-4 space-y-2">
-                        <Label htmlFor="edit-family-address">
+                        <p className="text-sm font-medium">
                           Family address (for receipts)
-                        </Label>
-                        <Input
-                          id="edit-family-address"
-                          value={editStudentForm.familyAddress}
-                          onChange={(event) =>
-                            handleEditStudentChange("familyAddress", event.target.value)
+                        </p>
+                        <AddressFields
+                          idPrefix="edit-family-address"
+                          value={editFamilyAddress.value}
+                          onChange={(value) =>
+                            setEditFamilyAddress({ value, legacy: editFamilyAddress.legacy, dirty: true })
                           }
-                          placeholder="Οδός αριθμός, ΤΚ Πόλη"
-                          maxLength={200}
+                          legacyText={editFamilyAddress.dirty ? null : editFamilyAddress.legacy}
+                          onConfirmLegacy={() =>
+                            setEditFamilyAddress((prev) => ({ ...prev, dirty: true }))
+                          }
                         />
                         <p className="text-xs text-muted-foreground">
-                          Every receipt must show the customer&apos;s address.
-                          Optional here - you&apos;ll be asked for it when issuing a
-                          receipt.
+                          Shared by every child in the family and printed on every
+                          receipt. Optional here - you&apos;ll be asked for it when
+                          issuing a receipt.
                         </p>
                       </div>
                     </div>
@@ -4668,16 +4712,23 @@ export function TeacherDashboard({
             business={businessProfile}
             prefill={receiptPrefill}
             onPrefillConsumed={() => setReceiptPrefill(null)}
-            onFamilyAddressSaved={(savedFamilyId, address) => {
+            onFamilyAddressSaved={(savedFamilyId, structuredAddress) => {
+              const address = formatAddress(structuredAddress);
               setFamilies((prev) =>
                 prev.map((family) =>
-                  family.id === savedFamilyId ? { ...family, address } : family,
+                  family.id === savedFamilyId
+                    ? { ...family, address, structuredAddress, addressLegacy: null }
+                    : family,
                 ),
               );
               setStudents((prev) =>
                 prev.map((student) =>
                   student.familyId === savedFamilyId
-                    ? { ...student, familyAddress: address }
+                    ? {
+                        ...student,
+                        familyAddress: address,
+                        familyStructuredAddress: structuredAddress,
+                      }
                     : student,
                 ),
               );

@@ -3,7 +3,13 @@ import * as Sentry from "@sentry/nextjs";
 import { after } from "next/server";
 
 import { ExpectedError } from "@/lib/expected-error";
-import { requireAddress, requireRecipientName } from "@/lib/receipt-address";
+import {
+  familyAddressColumns,
+  formatAddress,
+  requireAddress,
+  requireRecipientName,
+  type AddressInput,
+} from "@/lib/address";
 import { submitReceiptToMyData } from "@/lib/mydata/submit-receipt";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import {
@@ -441,11 +447,12 @@ export function planOrder(options: PaymentOptions, choice: PaymentChoice): Plann
  * The family's address, or - when it has none yet - the one the parent
  * typed, which is then saved to the family. Only an empty address is ever
  * filled, so a pay link (which works without a login) can't overwrite one.
+ * An old one-line address counts as an address: it is printed as it is.
  */
 async function familyAddressForOrder(
   admin: ReturnType<typeof createServiceRoleClient>,
   familyId: string,
-  typed: string | undefined,
+  typed: AddressInput | undefined,
 ): Promise<string> {
   const { data: family, error } = await admin
     .from("families")
@@ -458,11 +465,11 @@ async function familyAddressForOrder(
   const address = requireAddress(typed);
   const { error: saveError } = await admin
     .from("families")
-    .update({ address })
+    .update(familyAddressColumns(address))
     .eq("id", familyId)
     .is("address", null);
   if (saveError) throw saveError;
-  return address;
+  return formatAddress(address);
 }
 
 export interface StartPaymentInput {

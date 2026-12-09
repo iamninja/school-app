@@ -62,13 +62,31 @@ describe("parent payment actions", () => {
   it("passes on the name/address the parent typed, keeping only strings", async () => {
     asParent(PARENT);
     await startParentPaymentAction({ kind: "balance" }, {
-      address: "Ερμού 1, 10563 Αθήνα",
+      address: {
+        street: "Ερμού",
+        number: 1 as unknown as string,
+        postalCode: "10563",
+        city: "Αθήνα",
+      },
       name: 42 as unknown as string,
     });
     expect(startPayment).toHaveBeenCalledWith(
       expect.objectContaining({
-        details: { address: "Ερμού 1, 10563 Αθήνα", name: undefined },
+        details: {
+          address: { street: "Ερμού", number: undefined, postalCode: "10563", city: "Αθήνα" },
+          name: undefined,
+        },
       }),
+    );
+  });
+
+  it("drops an address that isn't an object of fields", async () => {
+    asParent(PARENT);
+    await startParentPaymentAction({ kind: "balance" }, {
+      address: "Ερμού 1, 10563 Αθήνα" as unknown as { street: string },
+    });
+    expect(startPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ details: { address: undefined, name: undefined } }),
     );
   });
 

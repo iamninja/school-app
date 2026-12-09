@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { addressFromFamilyRow, type StructuredAddress } from "@/lib/address";
 import { redirect } from "next/navigation";
 import { userAgent } from "next/server";
 
@@ -50,6 +51,11 @@ type FamilyParentRow = {
 type StudentFamilyEmbed = {
   id: string;
   address: string | null;
+  address_street: string | null;
+  address_number: string | null;
+  address_postal_code: string | null;
+  address_city: string | null;
+  address_legacy: string | null;
   family_parents: FamilyParentRow[];
 } | null;
 
@@ -117,7 +123,7 @@ export default async function TeacherPage({
     supabase
       .from("students")
       .select(
-        "id, first_name, last_name, grade_level, email, phone, user_id, tuition_amount, created_at, family_id, withdrawn_at, families(id, address, family_parents(id, name, email, phone, is_primary, user_id)), student_class_assignments(class_id)"
+        "id, first_name, last_name, grade_level, email, phone, user_id, tuition_amount, created_at, family_id, withdrawn_at, families(id, address, address_street, address_number, address_postal_code, address_city, address_legacy, family_parents(id, name, email, phone, is_primary, user_id)), student_class_assignments(class_id)"
       )
       .eq("teacher_id", user.id)
       .order("created_at", { ascending: false }),
@@ -207,6 +213,7 @@ export default async function TeacherPage({
       parentTwoPhone: secondaryParent?.phone ?? "",
       parentTwoHasAccount: secondaryParent?.user_id != null,
       familyAddress: familyEmbed?.address ?? "",
+      familyStructuredAddress: addressFromFamilyRow(familyEmbed),
       tuitionAmount:
         student.tuition_amount === null || student.tuition_amount === undefined
           ? ""
@@ -224,6 +231,8 @@ export default async function TeacherPage({
       parentEmails: string[];
       studentNames: string[];
       address: string | null;
+      structuredAddress: StructuredAddress | null;
+      addressLegacy: string | null;
     }
   >();
   for (const student of students ?? []) {
@@ -237,6 +246,8 @@ export default async function TeacherPage({
         parentEmails: parents.map((p) => p.email).filter((e): e is string => Boolean(e)),
         studentNames: [],
         address: familyEmbed?.address ?? null,
+        structuredAddress: addressFromFamilyRow(familyEmbed),
+        addressLegacy: familyEmbed?.address_legacy ?? null,
       });
     }
     familyMap

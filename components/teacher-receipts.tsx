@@ -2,6 +2,14 @@
 
 import { athensToday } from "@/lib/push/athens-time";
 import { getErrorMessage } from "@/lib/expected-error";
+import {
+  EMPTY_ADDRESS_FORM,
+  addressFormError,
+  addressFormFrom,
+  normalizeAddress,
+  type AddressFormValue,
+  type StructuredAddress,
+} from "@/lib/address";
 import * as React from "react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -22,6 +30,7 @@ import {
   submitReceiptToMyDataAction,
   verifyReceiptWithMyDataAction,
 } from "@/app/protected/teacher/receipt-actions";
+import { AddressFields } from "@/components/address-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -60,8 +69,12 @@ type FamilyOption = {
   id: string;
   parentNames: string[];
   studentNames: string[];
-  /** Household address for receipts; null/absent until known. */
+  /** Household address for receipts (formatted); null/absent until known. */
   address?: string | null;
+  /** The structured address, when the family has one. */
+  structuredAddress?: StructuredAddress | null;
+  /** Old free-text address still waiting to be split. */
+  addressLegacy?: string | null;
 };
 
 type LineDraft = { description: string; amount: string };
@@ -90,7 +103,7 @@ export function TeacherReceipts({
   onPrefillConsumed?: () => void;
   // A receipt stored its address on a family that had none, so the
   // family list (owned by the dashboard) can pick it up.
-  onFamilyAddressSaved?: (familyId: string, address: string) => void;
+  onFamilyAddressSaved?: (familyId: string, address: StructuredAddress) => void;
 }) {
   const [receipts, setReceipts] = React.useState(initialReceipts);
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
@@ -103,7 +116,10 @@ export function TeacherReceipts({
   const [familyId, setFamilyId] = React.useState("");
   const [recipientName, setRecipientName] = React.useState("");
   const [recipientAfm, setRecipientAfm] = React.useState("");
-  const [recipientAddress, setRecipientAddress] = React.useState("");
+  const [recipientAddress, setRecipientAddress] =
+    React.useState<AddressFormValue>(EMPTY_ADDRESS_FORM);
+  // The family's old one-line address the fields were split from, if any.
+  const [addressSplitFrom, setAddressSplitFrom] = React.useState<string | null>(null);
   const [saveAddressToFamily, setSaveAddressToFamily] = React.useState(true);
   const [issueDate, setIssueDate] = React.useState(() =>
     athensToday(),
@@ -231,7 +247,8 @@ export function TeacherReceipts({
     setFamilyId("");
     setRecipientName("");
     setRecipientAfm("");
-    setRecipientAddress("");
+    setRecipientAddress(EMPTY_ADDRESS_FORM);
+    setAddressSplitFrom(null);
     setSaveAddressToFamily(true);
     setIssueDate(athensToday());
     setNotes("");
@@ -256,7 +273,12 @@ export function TeacherReceipts({
     }
     if (family) {
       // Another family's address must never carry over to this one.
-      setRecipientAddress(family.address ?? "");
+      const legacy = family.structuredAddress
+        ? null
+        : (family.addressLegacy ?? family.address ?? null);
+      const initial = addressFormFrom(family.structuredAddress, legacy);
+      setRecipientAddress(initial.value);
+      setAddressSplitFrom(initial.fromLegacy ? legacy : null);
     }
     if (!nextFamilyId) {
       // Coverage needs a family; there is nothing to cover without one.
@@ -283,10 +305,12 @@ export function TeacherReceipts({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
-  // The picked family has no address on file yet, so this receipt's
-  // address can become the family's.
-  const familyNeedsAddress = Boolean(
-    familyId && !families.find((item) => item.id === familyId)?.address,
+  // The picked family has no address on file yet (or only the old one-line
+  // text), so this receipt's address can become the family's.
+  const pickedFamily = families.find((item) => item.id === familyId);
+  const familyNeedsAddress = Boolean(familyId && !pickedFamily?.structuredAddress);
+  const familyHasLegacyAddress = Boolean(
+    familyNeedsAddress && (pickedFamily?.addressLegacy || pickedFamily?.address),
   );
 
   const handleCreate = async (event: React.FormEvent) => {
@@ -295,9 +319,12 @@ export function TeacherReceipts({
       toast.error(CASH_LIMIT_MESSAGE);
       return;
     }
-    if (!recipientName.trim() || !recipientAddress.trim()) {
+    const addressError = addressFormError(recipientAddress, true);
+    if (!recipientName.trim() || addressError) {
       toast.error("Enter the customer's name and address", {
-        description: "Every receipt must show both (ΠΟΛ.1002/2014).",
+        description: addressError && recipientName.trim()
+          ? addressError
+          : "Every receipt must show both (ΠΟΛ.1002/2014).",
       });
       return;
     }
@@ -335,7 +362,8 @@ export function TeacherReceipts({
       });
       setReceipts((prev) => [created, ...prev]);
       if (familyNeedsAddress && saveAddressToFamily && familyId) {
-        onFamilyAddressSaved?.(familyId, recipientAddress.trim());
+        const saved = normalizeAddress(recipientAddress);
+        if (saved) onFamilyAddressSaved?.(familyId, saved);
       }
       resetForm();
       setIsCreateOpen(false);
@@ -886,13 +914,12 @@ export function TeacherReceipts({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="receipt-address">Address</Label>
-              <Input
-                id="receipt-address"
+              <p className="text-sm font-medium">Address</p>
+              <AddressFields
+                idPrefix="receipt-address"
                 value={recipientAddress}
-                onChange={(event) => setRecipientAddress(event.target.value)}
-                placeholder="Οδός αριθμός, ΤΚ Πόλη"
-                maxLength={200}
+                onChange={setRecipientAddress}
+                legacyText={addressSplitFrom}
               />
               {familyNeedsAddress ? (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -901,7 +928,9 @@ export function TeacherReceipts({
                     checked={saveAddressToFamily}
                     onChange={(event) => setSaveAddressToFamily(event.target.checked)}
                   />
-                  This family has no address yet - save it for their next receipts
+                  {familyHasLegacyAddress
+                    ? "Save these fields as the family's address for their next receipts"
+                    : "This family has no address yet - save it for their next receipts"}
                 </label>
               ) : null}
             </div>

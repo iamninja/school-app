@@ -76,14 +76,39 @@ describe("teacher actions - createStudentAction", () => {
 
     const result = await createStudentAction({
       ...baseNewFamilyInput,
-      familyAddress: "  Ερμού 1,  10563 Αθήνα ",
+      familyAddress: { street: " Ερμού", number: "1 ", postalCode: "105 63", city: "Αθήνα" },
     });
 
     const families = client.from.mock.results[client.from.mock.calls.findIndex(([t]) => t === "families")].value;
-    expect(families.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ address: "Ερμού 1, 10563 Αθήνα" }),
-    );
-    expect(result.familyAddress).toBe("Ερμού 1, 10563 Αθήνα");
+    expect(families.insert).toHaveBeenCalledWith({ teacher_id: expect.any(String), ...{
+        address_street: "Ερμού",
+        address_number: "1",
+        address_postal_code: "10563",
+        address_city: "Αθήνα",
+        address_legacy: null,
+      } });
+    expect(result.familyAddress).toBe("Ερμού 1, 105 63 Αθήνα");
+    expect(result.familyStructuredAddress).toEqual({
+      street: "Ερμού",
+      number: "1",
+      postalCode: "10563",
+      city: "Αθήνα",
+    });
+  });
+
+  it("refuses a new family's address without a valid ΤΚ", async () => {
+    const client = createMockSupabaseClient({
+      families: { data: { id: "family-1" }, error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(
+      createStudentAction({
+        ...baseNewFamilyInput,
+        familyAddress: { street: "Ερμού", number: "1", postalCode: "1056", city: "Αθήνα" },
+      }),
+    ).rejects.toThrow(/5 ψηφία/);
+    expect(client.from).not.toHaveBeenCalledWith("families");
   });
 
   it("looks up an existing family and skips parent fields", async () => {
@@ -199,12 +224,21 @@ describe("teacher actions - updateStudentAction", () => {
     });
     vi.mocked(createClient).mockResolvedValue(client as never);
 
-    const result = await updateStudentAction({ ...baseUpdateInput, familyAddress: "Ερμού 1, 10563 Αθήνα" });
+    const result = await updateStudentAction({
+      ...baseUpdateInput,
+      familyAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
+    });
 
     const families = client.from.mock.results[client.from.mock.calls.findIndex(([t]) => t === "families")].value;
-    expect(families.update).toHaveBeenCalledWith({ address: "Ερμού 1, 10563 Αθήνα" });
+    expect(families.update).toHaveBeenCalledWith({
+      address_street: "Ερμού",
+      address_number: "1",
+      address_postal_code: "10563",
+      address_city: "Αθήνα",
+      address_legacy: null,
+    });
     expect(families.eq).toHaveBeenCalledWith("id", "family-1");
-    expect(result.familyAddress).toBe("Ερμού 1, 10563 Αθήνα");
+    expect(result.familyAddress).toBe("Ερμού 1, 105 63 Αθήνα");
 
     const blankClient = createMockSupabaseClient({
       students: [
@@ -218,9 +252,19 @@ describe("teacher actions - updateStudentAction", () => {
       ],
     });
     vi.mocked(createClient).mockResolvedValue(blankClient as never);
-    await updateStudentAction({ ...baseUpdateInput, familyAddress: "   " });
+    const blanked = await updateStudentAction({
+      ...baseUpdateInput,
+      familyAddress: { street: " ", number: "", postalCode: "", city: "" },
+    });
     const cleared = blankClient.from.mock.results[blankClient.from.mock.calls.findIndex(([t]) => t === "families")].value;
-    expect(cleared.update).toHaveBeenCalledWith({ address: null });
+    expect(cleared.update).toHaveBeenCalledWith({
+      address_street: null,
+      address_number: null,
+      address_postal_code: null,
+      address_city: null,
+      address_legacy: null,
+    });
+    expect(blanked.familyAddress).toBe("");
   });
 
   it("doesn't touch the family address when the caller doesn't send one", async () => {

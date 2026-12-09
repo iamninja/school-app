@@ -1,4 +1,5 @@
 /// <reference types="vitest/globals" />
+import type { ComponentProps } from "react";
 
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -99,8 +100,11 @@ describe("TeacherDashboard student detail - edit", () => {
     vi.clearAllMocks();
   });
 
-  async function openMayaDetail(user: ReturnType<typeof userEvent.setup>) {
-    render(<TeacherDashboard {...baseProps} />);
+  async function openMayaDetail(
+    user: ReturnType<typeof userEvent.setup>,
+    props: ComponentProps<typeof TeacherDashboard> = baseProps,
+  ) {
+    render(<TeacherDashboard {...props} />);
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByText(/maya carter/i));
     expect(
@@ -193,6 +197,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoPhone: "",
       tuitionAmount: "500",
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 
@@ -218,49 +223,122 @@ describe("TeacherDashboard student detail - edit", () => {
     expect(await screen.findByText(/maya carterson/i)).toBeInTheDocument();
   });
 
+  const savedAddress = { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" };
+  const updatedMaya = {
+    id: "student-1",
+    familyId: "family-1",
+    firstName: "Maya",
+    lastName: "Carter",
+    gradeLevel: "10",
+    email: "maya@example.com",
+    phone: "",
+    parentName: "Jordan Carter",
+    parentEmail: "parent@example.com",
+    parentPhone: "(555) 123-4567",
+    parentTwoName: "",
+    parentTwoEmail: "",
+    parentTwoPhone: "",
+    tuitionAmount: "500",
+    billingWarning: null,
+  };
+
   it("edits the family's address, the one printed on receipts", async () => {
     const user = userEvent.setup();
     const updateStudentAction = vi.mocked(actions.updateStudentAction);
     updateStudentAction.mockResolvedValue({
-      id: "student-1",
-      familyId: "family-1",
-      firstName: "Maya",
-      lastName: "Carter",
-      gradeLevel: "10",
-      email: "maya@example.com",
-      phone: "",
-      parentName: "Jordan Carter",
-      parentEmail: "parent@example.com",
-      parentPhone: "(555) 123-4567",
-      parentTwoName: "",
-      parentTwoEmail: "",
-      parentTwoPhone: "",
-      tuitionAmount: "500",
-      familyAddress: "Ερμού 1, 10563 Αθήνα",
-      billingWarning: null,
+      ...updatedMaya,
+      familyAddress: "Ερμού 1, 105 63 Αθήνα",
+      familyStructuredAddress: savedAddress,
     });
 
     await openMayaDetail(user);
     await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
     const dialog = screen.getByRole("dialog");
-    await user.type(
-      within(dialog).getByLabelText(/family address/i),
-      "  Ερμού 1, 10563 Αθήνα ",
-    );
+    await user.type(within(dialog).getByLabelText(/^street$/i), "Ερμού");
+    await user.type(within(dialog).getByLabelText(/^no\.$/i), "1");
+    await user.type(within(dialog).getByLabelText(/postal code/i), "105 63");
+    await user.type(within(dialog).getByLabelText(/city/i), "Αθήνα");
     await user.click(within(dialog).getByRole("button", { name: /save/i }));
 
     await waitFor(() => {
       expect(updateStudentAction).toHaveBeenCalledWith(
-        expect.objectContaining({ familyAddress: "Ερμού 1, 10563 Αθήνα" }),
+        expect.objectContaining({
+          familyAddress: { street: "Ερμού", number: "1", postalCode: "105 63", city: "Αθήνα" },
+        }),
       );
     });
 
     // Reopening the form shows the saved address.
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
-    expect(within(screen.getByRole("dialog")).getByLabelText(/family address/i)).toHaveValue(
-      "Ερμού 1, 10563 Αθήνα",
-    );
+    const reopened = screen.getByRole("dialog");
+    expect(within(reopened).getByLabelText(/^street$/i)).toHaveValue("Ερμού");
+    expect(within(reopened).getByLabelText(/postal code/i)).toHaveValue("10563");
+  });
+
+  it("leaves the family's address alone when it wasn't touched", async () => {
+    const user = userEvent.setup();
+    const updateStudentAction = vi.mocked(actions.updateStudentAction);
+    updateStudentAction.mockResolvedValue({
+      ...updatedMaya,
+      familyAddress: undefined,
+      familyStructuredAddress: undefined,
+    });
+
+    await openMayaDetail(user, {
+      ...baseProps,
+      initialFamilies: [
+        { ...baseProps.initialFamilies[0], address: "Ερμού 1, 105 63 Αθήνα", structuredAddress: savedAddress },
+      ],
+    });
+    await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /save/i }));
+
+    await waitFor(() => {
+      expect(updateStudentAction).toHaveBeenCalledWith(
+        expect.objectContaining({ familyAddress: undefined }),
+      );
+    });
+  });
+
+  it("pre-fills an old one-line address split into fields, saved only once confirmed", async () => {
+    const user = userEvent.setup();
+    const updateStudentAction = vi.mocked(actions.updateStudentAction);
+    updateStudentAction.mockResolvedValue({
+      ...updatedMaya,
+      familyAddress: "Ερμού 1, 105 63 Αθήνα",
+      familyStructuredAddress: savedAddress,
+    });
+    const legacyProps = {
+      ...baseProps,
+      initialFamilies: [
+        {
+          ...baseProps.initialFamilies[0],
+          address: "Ερμού 1, 10563 Αθήνα",
+          structuredAddress: null,
+          addressLegacy: "Ερμού 1, 10563 Αθήνα",
+        },
+      ],
+    };
+
+    await openMayaDetail(user, legacyProps);
+    await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText(/^street$/i)).toHaveValue("Ερμού");
+    expect(within(dialog).getByLabelText(/^no\.$/i)).toHaveValue("1");
+    expect(within(dialog).getByLabelText(/postal code/i)).toHaveValue("10563");
+    expect(within(dialog).getByLabelText(/city/i)).toHaveValue("Αθήνα");
+    expect(within(dialog).getByText(/split from the old address/i)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /looks right/i }));
+    expect(within(dialog).queryByText(/split from the old address/i)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+
+    await waitFor(() => {
+      expect(updateStudentAction).toHaveBeenCalledWith(
+        expect.objectContaining({ familyAddress: savedAddress }),
+      );
+    });
   });
 
   it("edits a student's own phone number", async () => {
@@ -282,6 +360,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoPhone: "",
       tuitionAmount: "420",
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 
@@ -325,6 +404,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoPhone: "(555) 999-1111",
       tuitionAmount: "450",
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 
@@ -388,6 +468,7 @@ describe("TeacherDashboard student detail - edit", () => {
       parentTwoPhone: "",
       tuitionAmount: "420",
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 

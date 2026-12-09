@@ -2,6 +2,8 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
+import { cleanPostalCode } from "@/lib/address";
+import { ExpectedError } from "@/lib/expected-error";
 import {
   deleteCredential,
   getCredentialStatus,
@@ -54,7 +56,7 @@ export async function getBusinessSettingsAction(): Promise<{
       supabase
         .from("business_profile")
         .select(
-          "id, business_name, afm, doy, activity_code, address, city, postal_code, phone, updated_at",
+          "id, business_name, afm, doy, activity_code, address, street_number, city, postal_code, phone, updated_at",
         )
         .eq("id", 1)
         .maybeSingle(),
@@ -99,6 +101,15 @@ export async function updateBusinessProfileAction(
 ): Promise<BusinessProfile> {
   const supabase = await requireTeacherSession();
 
+  const postalCode = cleanPostalCode(data.postalCode) || null;
+  if (postalCode && !/^\d{5}$/.test(postalCode)) {
+    throw new ExpectedError("The postal code (ΤΚ) has 5 digits");
+  }
+  const streetNumber = data.streetNumber?.trim() || null;
+  if (streetNumber && streetNumber.length > 15) {
+    throw new ExpectedError("The street number is too long (15 characters at most)");
+  }
+
   const { data: updated, error } = await supabase
     .from("business_profile")
     .upsert(
@@ -109,15 +120,16 @@ export async function updateBusinessProfileAction(
         doy: data.doy?.trim() || null,
         activity_code: data.activityCode?.trim() || null,
         address: data.address?.trim() || null,
+        street_number: streetNumber,
         city: data.city?.trim() || null,
-        postal_code: data.postalCode?.trim() || null,
+        postal_code: postalCode,
         phone: data.phone?.trim() || null,
         updated_at: new Date().toISOString(),
       },
       { onConflict: "id" },
     )
     .select(
-      "id, business_name, afm, doy, activity_code, address, city, postal_code, phone, updated_at",
+      "id, business_name, afm, doy, activity_code, address, street_number, city, postal_code, phone, updated_at",
     )
     .single();
 

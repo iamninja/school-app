@@ -35,7 +35,7 @@ describe("PayOnlineDialog - customer details for the receipt", () => {
     const { startPayment, user } = setup({});
     await user.click(await screen.findByRole("button", { name: /Πληρωμή 80,00/ }));
 
-    expect(screen.queryByLabelText(/Διεύθυνση/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Οδός")).not.toBeInTheDocument();
     expect(startPayment).toHaveBeenCalledWith({ kind: "balance" }, undefined);
   });
 
@@ -44,14 +44,25 @@ describe("PayOnlineDialog - customer details for the receipt", () => {
     const pay = await screen.findByRole("button", { name: /Πληρωμή 80,00/ });
     expect(pay).toBeDisabled();
 
-    await user.type(screen.getByLabelText(/Διεύθυνση/), "Ερμού 1, 10563 Αθήνα");
+    await user.type(screen.getByLabelText("Οδός"), "Ερμού");
+    await user.type(screen.getByLabelText("Αριθμός"), "1");
+    await user.type(screen.getByLabelText("ΤΚ"), "1056");
+    expect(pay).toBeDisabled();
+    // Says what's missing once the parent has started typing.
+    expect(screen.getByText(/5 ψηφία/)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("ΤΚ"), "3");
+    await user.type(screen.getByLabelText(/Πόλη/), "Αθήνα");
     expect(pay).toBeEnabled();
     await user.click(pay);
 
     await waitFor(() =>
       expect(startPayment).toHaveBeenCalledWith(
         { kind: "balance" },
-        { address: "Ερμού 1, 10563 Αθήνα", name: undefined },
+        {
+          address: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
+          name: undefined,
+        },
       ),
     );
   });

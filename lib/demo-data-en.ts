@@ -946,6 +946,7 @@ export const DEMO_EN_PARENT_DASHBOARD: ParentDashboardData = {
     doy: "Καρδίτσας",
     activity_code: "85592000",
     address: "Καρδίτσα",
+    street_number: null,
     city: "Καρδίτσα",
     postal_code: "43100",
     phone: "6971234567",

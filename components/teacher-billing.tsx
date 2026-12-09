@@ -272,6 +272,14 @@ export function TeacherBilling({
                             >
                               No address
                             </Badge>
+                          ) : family.addressNeedsCheck ? (
+                            <Badge
+                              variant="outline"
+                              className="ml-2 border-amber-500/50 text-amber-700 dark:text-amber-400"
+                              title="This family's address is still one line of text - open the student's form and check how it was split into street, number, ΤΚ and city"
+                            >
+                              Check address
+                            </Badge>
                           ) : null}
                         </TableCell>
                         <TableCell className="text-muted-foreground">

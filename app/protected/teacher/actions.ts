@@ -4,7 +4,14 @@ import { CLASS_FILES_BUCKET } from "@/lib/class-files";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
-import { normalizeAddress } from "@/lib/receipt-address";
+import {
+  addressFromFamilyRow,
+  familyAddressColumns,
+  formatAddress,
+  normalizeAddress,
+  type AddressInput,
+  type StructuredAddress,
+} from "@/lib/address";
 import { normalizeHourStudents } from "@/lib/class-hours";
 import { SCHEDULE_ROWS, slotWindow, timeToMinutes } from "@/lib/schedule-grid";
 import { runAfterResponse } from "@/lib/push/hooks";
@@ -740,7 +747,7 @@ export type CreateStudentInput =
       parentTwoEmail?: string;
       parentTwoPhone?: string;
       /** The household address printed on receipts; optional here. */
-      familyAddress?: string;
+      familyAddress?: AddressInput;
     })
   | (CreateStudentBase & {
       familyMode: "existing";
@@ -761,11 +768,12 @@ export async function createStudentAction(data: CreateStudentInput) {
 
   let familyId: string;
   let familyAddress: string | null;
+  let familyStructuredAddress: StructuredAddress | null;
 
   if (data.familyMode === "existing") {
     const { data: family, error: familyLookupError } = await supabase
       .from("families")
-      .select("id, address")
+      .select("id, address, address_street, address_number, address_postal_code, address_city")
       .eq("id", data.familyId)
       .eq("teacher_id", user.id)
       .single();
@@ -776,11 +784,13 @@ export async function createStudentAction(data: CreateStudentInput) {
 
     familyId = family.id;
     familyAddress = family.address;
+    familyStructuredAddress = addressFromFamilyRow(family);
   } else {
-    familyAddress = normalizeAddress(data.familyAddress);
+    familyStructuredAddress = normalizeAddress(data.familyAddress);
+    familyAddress = familyStructuredAddress ? formatAddress(familyStructuredAddress) : null;
     const { data: family, error: familyError } = await supabase
       .from("families")
-      .insert({ teacher_id: user.id, address: familyAddress })
+      .insert({ teacher_id: user.id, ...familyAddressColumns(familyStructuredAddress) })
       .select("id")
       .single();
 
@@ -887,6 +897,7 @@ export async function createStudentAction(data: CreateStudentInput) {
     parentTwoEmail: data.familyMode === "new" ? data.parentTwoEmail : undefined,
     parentTwoPhone: data.familyMode === "new" ? data.parentTwoPhone : undefined,
     familyAddress: familyAddress ?? "",
+    familyStructuredAddress,
     tuitionAmount: data.tuitionAmount,
     assignedClassIds: data.assignedClassIds,
     billingWarning,
@@ -907,8 +918,11 @@ export type UpdateStudentInput = {
   parentTwoName?: string;
   parentTwoEmail?: string;
   parentTwoPhone?: string;
-  /** The household address printed on receipts; blank clears it. */
-  familyAddress?: string;
+  /**
+   * The household address printed on receipts; all blank clears it, and
+   * undefined leaves it (and an old free-text one) alone.
+   */
+  familyAddress?: AddressInput;
 };
 
 export async function updateStudentAction(data: UpdateStudentInput) {
@@ -935,7 +949,7 @@ export async function updateStudentAction(data: UpdateStudentInput) {
   }
 
   const familyId = existingStudent.family_id;
-  const familyAddress = normalizeAddress(data.familyAddress);
+  const familyStructuredAddress = normalizeAddress(data.familyAddress);
 
   const tuitionAmount = data.tuitionAmount.trim()
     ? Number.parseFloat(data.tuitionAmount)
@@ -963,7 +977,7 @@ export async function updateStudentAction(data: UpdateStudentInput) {
   if (data.familyAddress !== undefined) {
     const { error: addressError } = await supabase
       .from("families")
-      .update({ address: familyAddress })
+      .update(familyAddressColumns(familyStructuredAddress))
       .eq("id", familyId)
       .eq("teacher_id", user.id);
     if (addressError) {
@@ -1075,7 +1089,15 @@ export async function updateStudentAction(data: UpdateStudentInput) {
     parentTwoName: data.parentTwoName,
     parentTwoEmail: data.parentTwoEmail,
     parentTwoPhone: data.parentTwoPhone,
-    familyAddress: familyAddress ?? "",
+    /** Only when the caller sent an address: what was saved ("" = cleared). */
+    familyAddress:
+      data.familyAddress === undefined
+        ? undefined
+        : familyStructuredAddress
+          ? formatAddress(familyStructuredAddress)
+          : "",
+    familyStructuredAddress:
+      data.familyAddress === undefined ? undefined : familyStructuredAddress,
     tuitionAmount: data.tuitionAmount,
     billingWarning,
   };

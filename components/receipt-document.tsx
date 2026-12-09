@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { el } from "date-fns/locale";
 
+import { formatPostalCode } from "@/lib/address";
 import { formatEuro } from "@/lib/format-currency";
 import type { BusinessProfile, Receipt } from "@/lib/types/database";
 
@@ -116,10 +117,14 @@ export function ReceiptDocument({
           <p className="text-xs font-bold">
             {business?.business_name ?? "—"}
           </p>
-          {business?.address && <p>{business.address}</p>}
+          {business?.address && (
+            <p>
+              {[business.address, business.street_number].filter(Boolean).join(" ")}
+            </p>
+          )}
           {(business?.postal_code || business?.city) && (
             <p>
-              {[business?.postal_code, business?.city]
+              {[business?.postal_code && formatPostalCode(business.postal_code), business?.city]
                 .filter(Boolean)
                 .join(" ")}
             </p>

@@ -99,7 +99,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       lineItems: [{ description: "Δίδακτρα Σεπτεμβρίου", amount: 150 }],
     });
 
@@ -116,7 +116,7 @@ describe("createReceiptAction", () => {
     await expect(
       createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
-        recipientAddress: "   ",
+        recipientAddress: { street: "   ", postalCode: "", city: "" },
         lineItems: [{ description: "Δίδακτρα", amount: 150 }],
       }),
     ).rejects.toThrow(ExpectedError);
@@ -125,19 +125,35 @@ describe("createReceiptAction", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("stores the trimmed address on the receipt", async () => {
+  it("prints the address as one formatted line on the receipt", async () => {
     const client = clientWith();
     vi.mocked(createClient).mockResolvedValue(client as never);
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "  Ερμού   1,  10563 Αθήνα ",
+      recipientAddress: { street: "  Ερμού ", number: " 1", postalCode: "105 63", city: "Αθήνα " },
       lineItems: [{ description: "Δίδακτρα", amount: 150 }],
     });
 
     expect(findChain(client, "receipts").insert).toHaveBeenCalledWith(
-      expect.objectContaining({ recipient_address: "Ερμού 1, 10563 Αθήνα" }),
+      expect.objectContaining({ recipient_address: "Ερμού 1, 105 63 Αθήνα" }),
     );
+  });
+
+  it("refuses an incomplete address (no ΤΚ) before numbering the receipt", async () => {
+    const client = clientWith();
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(
+      createReceiptAction({
+        recipientName: "Γιώργος Παπαδόπουλος",
+        recipientAddress: { street: "Ερμού", number: "1", city: "Αθήνα" },
+        lineItems: [{ description: "Δίδακτρα", amount: 150 }],
+      }),
+    ).rejects.toThrow(/ΤΚ/);
+
+    const rpc = (client as unknown as { rpc: ReturnType<typeof vi.fn> }).rpc;
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("dates a receipt with no date by the Athens day, not the UTC one", async () => {
@@ -150,7 +166,7 @@ describe("createReceiptAction", () => {
 
       await createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
-        recipientAddress: "Ερμού 1, 10563 Αθήνα",
+        recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
         lineItems: [{ description: "Δίδακτρα", amount: 150 }],
       });
 
@@ -168,17 +184,24 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       familyId: "family-1",
       saveAddressToFamily: true,
       lineItems: [{ description: "Δίδακτρα", amount: 150 }],
     });
 
     const families = findChain(client, "families");
-    expect(families.update).toHaveBeenCalledWith({ address: "Ερμού 1, 10563 Αθήνα" });
+    expect(families.update).toHaveBeenCalledWith({
+      address_street: "Ερμού",
+      address_number: "1",
+      address_postal_code: "10563",
+      address_city: "Αθήνα",
+      address_legacy: null,
+    });
     expect(families.eq).toHaveBeenCalledWith("id", "family-1");
-    // Never overwrites the household's address with a one-off one.
-    expect(families.is).toHaveBeenCalledWith("address", null);
+    // Never overwrites the household's structured address with a one-off
+    // one (an old one-line address may be replaced).
+    expect(families.is).toHaveBeenCalledWith("address_street", null);
   });
 
   it("leaves the family alone when not asked to save the address", async () => {
@@ -187,7 +210,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       familyId: "family-1",
       lineItems: [{ description: "Δίδακτρα", amount: 150 }],
     });
@@ -203,7 +226,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       familyId: "family-1",
       lineItems: [{ description: "Δίδακτρα", amount: 150 }],
     });
@@ -220,7 +243,7 @@ describe("createReceiptAction", () => {
     vi.mocked(createClient).mockResolvedValue(clientWith() as never);
     await createReceiptAction({
       recipientName: "Πελάτης",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       lineItems: [{ description: "Μάθημα", amount: 20 }],
     });
     expect(notifyAfterResponse).not.toHaveBeenCalled();
@@ -232,7 +255,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       lineItems: [
         { description: "Δίδακτρα", amount: 150 },
         { description: "Εγγραφή", amount: 30.5 },
@@ -250,7 +273,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       lineItems: [{ description: "Δίδακτρα Σεπτεμβρίου", amount: 150 }],
     });
 
@@ -265,7 +288,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       countsTowardBalance: false,
       lineItems: [{ description: "Εγγραφή", amount: 50 }],
     });
@@ -281,7 +304,7 @@ describe("createReceiptAction", () => {
 
     await createReceiptAction({
       recipientName: "Γιώργος Παπαδόπουλος",
-      recipientAddress: "Ερμού 1, 10563 Αθήνα",
+      recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
       lineItems: [
         { description: "Δίδακτρα", amount: 150 },
         { description: "Εγγραφή", amount: 30 },
@@ -305,7 +328,7 @@ describe("createReceiptAction", () => {
     await expect(
       createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
-        recipientAddress: "Ερμού 1, 10563 Αθήνα",
+        recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
         lineItems: [{ description: "Δίδακτρα", amount: 150 }],
       }),
     ).rejects.toThrow(ExpectedError);
@@ -322,7 +345,7 @@ describe("createReceiptAction", () => {
     await expect(
       createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
-        recipientAddress: "Ερμού 1, 10563 Αθήνα",
+        recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
         lineItems: [{ description: "", amount: 0 }],
       }),
     ).rejects.toThrow(/at least one line/i);
@@ -335,7 +358,7 @@ describe("createReceiptAction", () => {
     await expect(
       createReceiptAction({
         recipientName: "Γιώργος Παπαδόπουλος",
-        recipientAddress: "Ερμού 1, 10563 Αθήνα",
+        recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
         lineItems: [{ description: "Δίδακτρα", amount: 0 }],
       }),
     ).rejects.toThrow(/greater than zero/i);

@@ -1,3 +1,5 @@
+import type { AddressInput } from "@/lib/address";
+
 /**
  * What a family may pay online, shared by the server (which computes and
  * re-validates it) and the payment dialog (which only displays it). The
@@ -39,7 +41,7 @@ export interface PaymentOptions {
 /** What the dialog collected because the family's file lacked it. */
 export interface PayerDetails {
   name?: string;
-  address?: string;
+  address?: AddressInput;
 }
 
 /**
@@ -51,7 +53,19 @@ export function sanitizeDetails(details: unknown): PayerDetails | undefined {
   const { name, address } = details as Record<string, unknown>;
   const clean = (value: unknown) =>
     typeof value === "string" ? value.slice(0, 500) : undefined;
-  return { name: clean(name), address: clean(address) };
+  const parts =
+    address && typeof address === "object" ? (address as Record<string, unknown>) : null;
+  return {
+    name: clean(name),
+    address: parts
+      ? {
+          street: clean(parts.street),
+          number: clean(parts.number),
+          postalCode: clean(parts.postalCode),
+          city: clean(parts.city),
+        }
+      : undefined,
+  };
 }
 
 export type PaymentChoice =

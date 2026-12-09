@@ -223,6 +223,7 @@ describe("TeacherDashboard student form", () => {
       tuitionAmount: "420",
       assignedClassIds: [],
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 
@@ -270,6 +271,7 @@ describe("TeacherDashboard student form", () => {
       tuitionAmount: "420",
       assignedClassIds: [],
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 
@@ -507,6 +509,7 @@ describe("TeacherDashboard student form", () => {
       tuitionAmount: "420",
       assignedClassIds: [],
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 
@@ -596,6 +599,7 @@ describe("TeacherDashboard student form", () => {
       tuitionAmount: "",
       assignedClassIds: [],
       familyAddress: "",
+      familyStructuredAddress: null,
       billingWarning: null,
     });
 

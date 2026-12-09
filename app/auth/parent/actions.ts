@@ -160,7 +160,7 @@ export async function getParentDashboardDataAction(): Promise<
   const { data: businessRow } = await supabase
     .from("business_profile")
     .select(
-      "id, business_name, afm, doy, activity_code, address, city, postal_code, phone, updated_at",
+      "id, business_name, afm, doy, activity_code, address, street_number, city, postal_code, phone, updated_at",
     )
     .eq("id", 1)
     .maybeSingle();
