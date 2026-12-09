@@ -241,15 +241,33 @@ describe("startPayment", () => {
   it("saves a typed address to a family that has none, without overwriting", async () => {
     const db = useDb({ balance: 20, remaining: 0, address: null });
 
-    await startPayment({ ...input, details: { address: "  Ερμού   5, 10563 Αθήνα " } });
+    await startPayment({
+      ...input,
+      details: { address: { street: "  Ερμού ", number: "5", postalCode: "105 63", city: "Αθήνα" } },
+    });
 
     const update = chainsFor(db, "families").find((c) => c.update.mock.calls.length);
-    expect(update.update).toHaveBeenCalledWith({ address: "Ερμού 5, 10563 Αθήνα" });
+    expect(update.update).toHaveBeenCalledWith({
+      address_street: "Ερμού",
+      address_number: "5",
+      address_postal_code: "10563",
+      address_city: "Αθήνα",
+      address_legacy: null,
+    });
     expect(update.is).toHaveBeenCalledWith("address", null);
     const insert = chainsFor(db, "viva_payment_orders").find((c) => c.insert.mock.calls.length);
     expect(insert.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ recipient_address: "Ερμού 5, 10563 Αθήνα" }),
+      expect.objectContaining({ recipient_address: "Ερμού 5, 105 63 Αθήνα" }),
     );
+  });
+
+  it("refuses a typed address without a ΤΚ", async () => {
+    useDb({ balance: 20, remaining: 0, address: null });
+
+    await expect(
+      startPayment({ ...input, details: { address: { street: "Ερμού", number: "5", city: "Αθήνα" } } }),
+    ).rejects.toThrow(/ΤΚ/);
+    expect(createPaymentOrder).not.toHaveBeenCalled();
   });
 
   it("uses a typed name when no payer name is on file, and refuses with neither", async () => {

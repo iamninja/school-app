@@ -6,7 +6,7 @@ import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
-import { requireAddress } from "@/lib/receipt-address";
+import { familyAddressColumns, formatAddress, requireAddress } from "@/lib/address";
 import { notifyAfterResponse } from "@/lib/push/hooks";
 import { verifyReceiptMark } from "@/lib/mydata/client";
 import { submitReceiptToMyData } from "@/lib/mydata/submit-receipt";
@@ -73,7 +73,9 @@ export async function createReceiptAction(
   }
   // ΠΟΛ.1002/2014: a receipt issued without a cash register must show the
   // customer's address as well as their name.
-  const recipientAddress = requireAddress(input.recipientAddress);
+  const structuredAddress = requireAddress(input.recipientAddress);
+  // The receipt keeps the text it printed; the family keeps the fields.
+  const recipientAddress = formatAddress(structuredAddress);
 
   const lineItems = input.lineItems
     .map((item) => ({
@@ -203,14 +205,14 @@ export async function createReceiptAction(
   }
 
   // Remember the address on the family for its next receipt - only when the
-  // family has none yet, so a one-off address (a separated parent) never
-  // replaces the household's.
+  // family has no structured one yet (none, or just the old free text), so
+  // a one-off address (a separated parent) never replaces the household's.
   if (input.saveAddressToFamily && input.familyId) {
     const { error: familyError } = await supabase
       .from("families")
-      .update({ address: recipientAddress })
+      .update(familyAddressColumns(structuredAddress))
       .eq("id", input.familyId)
-      .is("address", null);
+      .is("address_street", null);
     // The receipt is already issued; a failed convenience save must not
     // make it look like it wasn't.
     if (familyError) {

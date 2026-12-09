@@ -16,7 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatEuro } from "@/lib/format-currency";
-import { ADDRESS_MAX_LENGTH, ADDRESS_MIN_LENGTH } from "@/lib/receipt-address";
+import { AddressFields } from "@/components/address-fields";
+import {
+  EMPTY_ADDRESS_FORM,
+  addressFormError,
+  isBlankAddress,
+  type AddressFormValue,
+} from "@/lib/address";
 import {
   formatPeriod,
   type PayerDetails,
@@ -57,7 +63,8 @@ export function PayOnlineDialog({
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isRedirecting, setIsRedirecting] = React.useState(false);
   const [payerName, setPayerName] = React.useState("");
-  const [payerAddress, setPayerAddress] = React.useState("");
+  const [payerAddress, setPayerAddress] =
+    React.useState<AddressFormValue>(EMPTY_ADDRESS_FORM);
 
   React.useEffect(() => {
     if (!open) return;
@@ -103,7 +110,12 @@ export function PayOnlineDialog({
   const detailsValid =
     options !== null &&
     (!options.needsName || payerName.trim().length > 0) &&
-    (!options.needsAddress || payerAddress.trim().length >= ADDRESS_MIN_LENGTH);
+    (!options.needsAddress || addressFormError(payerAddress, true) === null);
+  // Shown once the parent has started typing, never on an empty form.
+  const addressHint =
+    options?.needsAddress && !isBlankAddress(payerAddress)
+      ? addressFormError(payerAddress, true)
+      : null;
 
   const canPay =
     !isRedirecting &&
@@ -127,7 +139,7 @@ export function PayOnlineDialog({
       options?.needsName || options?.needsAddress
         ? {
             name: options.needsName ? payerName.trim() : undefined,
-            address: options.needsAddress ? payerAddress.trim() : undefined,
+            address: options.needsAddress ? payerAddress : undefined,
           }
         : undefined;
     const result = await startPayment(choice, details);
@@ -265,17 +277,16 @@ export function PayOnlineDialog({
                 )}
                 {options.needsAddress && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="pay-payer-address">
-                      Διεύθυνση (για την απόδειξη)
-                    </Label>
-                    <Input
-                      id="pay-payer-address"
-                      autoComplete="street-address"
+                    <p className="text-sm font-medium">Διεύθυνση (για την απόδειξη)</p>
+                    <AddressFields
+                      lang="el"
+                      idPrefix="pay-payer-address"
                       value={payerAddress}
-                      maxLength={ADDRESS_MAX_LENGTH}
-                      onChange={(event) => setPayerAddress(event.target.value)}
-                      placeholder="Οδός αριθμός, ΤΚ Πόλη"
+                      onChange={setPayerAddress}
                     />
+                    {addressHint ? (
+                      <p className="text-xs text-muted-foreground">{addressHint}</p>
+                    ) : null}
                   </div>
                 )}
               </div>

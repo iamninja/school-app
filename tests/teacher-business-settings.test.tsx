@@ -30,6 +30,7 @@ const profile = {
   doy: "Α ΑΘΗΝΩΝ",
   activity_code: "85.59",
   address: "Οδός 1",
+  street_number: null,
   city: "Αθήνα",
   postal_code: "12345",
   phone: "2100000000",
@@ -61,6 +62,32 @@ describe("TeacherBusinessSettings demo receipt preview", () => {
     // "Modus" appears twice: the logo wordmark and the business name line.
     expect(screen.getAllByText("Modus")).toHaveLength(2);
     expect(screen.getByText(/ΑΦΜ: 123456789/)).toBeInTheDocument();
+  });
+
+  it("splits a street number off an old one-line street for checking", () => {
+    render(
+      <TeacherBusinessSettings
+        initialProfile={{ ...profile, address: "Ερμού 12", street_number: null }}
+        initialIntegrations={[]}
+        initialCredentialStatuses={{}}
+      />,
+    );
+
+    expect(screen.getByLabelText(/^street$/i)).toHaveValue("Ερμού");
+    expect(screen.getByLabelText(/street number/i)).toHaveValue("12");
+  });
+
+  it("shows a saved street number as it is", () => {
+    render(
+      <TeacherBusinessSettings
+        initialProfile={{ ...profile, address: "Οδός 1", street_number: "5Α" }}
+        initialIntegrations={[]}
+        initialCredentialStatuses={{}}
+      />,
+    );
+
+    expect(screen.getByLabelText(/^street$/i)).toHaveValue("Οδός 1");
+    expect(screen.getByLabelText(/street number/i)).toHaveValue("5Α");
   });
 
   it("reflects unsaved edits to the business name in the preview", async () => {

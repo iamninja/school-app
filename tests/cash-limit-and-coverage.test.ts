@@ -92,7 +92,7 @@ function receiptsInsert(client: ReturnType<typeof createMockSupabaseClient>) {
 
 const baseReceipt = {
   recipientName: "Γιώργος Παπαδόπουλος",
-  recipientAddress: "Ερμού 1, 10563 Αθήνα",
+  recipientAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
   familyId: "family-1",
   lineItems: [{ description: "Δίδακτρα", amount: 400 }],
 };

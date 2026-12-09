@@ -24,6 +24,7 @@ const business = {
   doy: "Α ΑΘΗΝΩΝ",
   activity_code: "85.59",
   address: "Οδός 1",
+  street_number: null,
   city: "Αθήνα",
   postal_code: "12345",
   phone: "2100000000",
@@ -35,9 +36,19 @@ const families = [
     id: "family-1",
     parentNames: ["Μαρία Παπαδοπούλου"],
     studentNames: ["Γιώργος"],
-    address: "Ερμού 1, 10563 Αθήνα",
+    address: "Ερμού 1, 105 63 Αθήνα",
+    structuredAddress: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" },
   },
 ];
+
+const PATISION = { street: "Πατησίων", number: "10", postalCode: "10434", city: "Αθήνα" };
+
+async function typeAddress(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(/^street$/i), PATISION.street);
+  await user.type(screen.getByLabelText(/^no\.$/i), PATISION.number);
+  await user.type(screen.getByLabelText(/postal code/i), PATISION.postalCode);
+  await user.type(screen.getByLabelText(/city/i), PATISION.city);
+}
 
 const existingReceipt = {
   id: "receipt-1",
@@ -129,7 +140,7 @@ describe("TeacherReceipts", () => {
       "Γιώργος Παπαδόπουλος",
     );
 
-    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
+    await typeAddress(user);
     await user.type(
       screen.getByLabelText(/line 1 description/i),
       "Δίδακτρα Σεπτεμβρίου",
@@ -294,7 +305,7 @@ describe("TeacherReceipts", () => {
 
     await user.type(screen.getByLabelText(/issued to/i), "Πελάτης");
 
-    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
+    await typeAddress(user);
     await user.type(screen.getByLabelText(/line 1 description/i), "Δίδακτρα");
     await user.type(screen.getByLabelText(/line 1 amount/i), "150");
 
@@ -352,8 +363,59 @@ describe("TeacherReceipts", () => {
 
     await user.selectOptions(screen.getByLabelText(/prefill from a family/i), "family-1");
 
-    expect(screen.getByLabelText(/^address$/i)).toHaveValue("Ερμού 1, 10563 Αθήνα");
+    expect(screen.getByLabelText(/^street$/i)).toHaveValue("Ερμού");
+    expect(screen.getByLabelText(/^no\.$/i)).toHaveValue("1");
+    expect(screen.getByLabelText(/postal code/i)).toHaveValue("10563");
+    expect(screen.getByLabelText(/city/i)).toHaveValue("Αθήνα");
     expect(screen.queryByLabelText(/no address yet/i)).not.toBeInTheDocument();
+  });
+
+  it("splits a family's old one-line address and offers to save the fields", async () => {
+    const user = userEvent.setup();
+    render(
+      <TeacherReceipts
+        initialReceipts={[]}
+        families={[
+          {
+            ...families[0],
+            address: "Πατησίων 10, 10434 Αθήνα",
+            structuredAddress: null,
+            addressLegacy: "Πατησίων 10, 10434 Αθήνα",
+          },
+        ]}
+        business={business}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /new receipt/i }));
+    await screen.findByRole("dialog");
+    await user.selectOptions(screen.getByLabelText(/prefill from a family/i), "family-1");
+
+    expect(screen.getByLabelText(/^street$/i)).toHaveValue("Πατησίων");
+    expect(screen.getByLabelText(/postal code/i)).toHaveValue("10434");
+    expect(screen.getByText(/split from the old address/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/save these fields as the family's address/i)).toBeChecked();
+  });
+
+  it("explains what's wrong with an incomplete address", async () => {
+    const user = userEvent.setup();
+    render(
+      <TeacherReceipts initialReceipts={[]} families={families} business={business} />,
+    );
+    await user.click(screen.getByRole("button", { name: /new receipt/i }));
+    await screen.findByRole("dialog");
+
+    await user.type(screen.getByLabelText(/issued to/i), "Πελάτης");
+    await user.type(screen.getByLabelText(/^street$/i), "Ερμού");
+    await user.type(screen.getByLabelText(/city/i), "Αθήνα");
+    await user.type(screen.getByLabelText(/line 1 description/i), "Δίδακτρα");
+    await user.type(screen.getByLabelText(/line 1 amount/i), "50");
+    await user.click(screen.getByRole("button", { name: /issue receipt/i }));
+
+    expect(toast.error).toHaveBeenCalledWith(
+      "Enter the customer's name and address",
+      { description: "Συμπληρώστε τον ταχυδρομικό κώδικα (ΤΚ)" },
+    );
+    expect(receiptActions.createReceiptAction).not.toHaveBeenCalled();
   });
 
   it("offers to save the address for a family that has none, and passes it on", async () => {
@@ -363,7 +425,7 @@ describe("TeacherReceipts", () => {
     render(
       <TeacherReceipts
         initialReceipts={[]}
-        families={[{ ...families[0], address: null }]}
+        families={[{ ...families[0], address: null, structuredAddress: null }]}
         business={business}
         onFamilyAddressSaved={onFamilyAddressSaved}
       />,
@@ -372,10 +434,10 @@ describe("TeacherReceipts", () => {
     await screen.findByRole("dialog");
     await user.selectOptions(screen.getByLabelText(/prefill from a family/i), "family-1");
 
-    expect(screen.getByLabelText(/^address$/i)).toHaveValue("");
+    expect(screen.getByLabelText(/^street$/i)).toHaveValue("");
     expect(screen.getByLabelText(/no address yet/i)).toBeChecked();
 
-    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
+    await typeAddress(user);
     await user.type(screen.getByLabelText(/line 1 description/i), "Δίδακτρα");
     await user.type(screen.getByLabelText(/line 1 amount/i), "50");
     await user.click(screen.getByRole("button", { name: /issue receipt/i }));
@@ -383,13 +445,13 @@ describe("TeacherReceipts", () => {
     await waitFor(() =>
       expect(receiptActions.createReceiptAction).toHaveBeenCalledWith(
         expect.objectContaining({
-          recipientAddress: "Πατησίων 10, 10434 Αθήνα",
+          recipientAddress: PATISION,
           familyId: "family-1",
           saveAddressToFamily: true,
         }),
       ),
     );
-    expect(onFamilyAddressSaved).toHaveBeenCalledWith("family-1", "Πατησίων 10, 10434 Αθήνα");
+    expect(onFamilyAddressSaved).toHaveBeenCalledWith("family-1", PATISION);
   });
 
   it("won't issue a receipt without the customer's address", async () => {
@@ -429,7 +491,7 @@ describe("TeacherReceipts", () => {
     await user.click(screen.getByRole("button", { name: /new receipt/i }));
     await screen.findByRole("dialog");
     await user.type(screen.getByLabelText(/issued to/i), "Πελάτης");
-    await user.type(screen.getByLabelText(/^address$/i), "Πατησίων 10, 10434 Αθήνα");
+    await typeAddress(user);
     await user.click(screen.getByRole("button", { name: /issue receipt/i }));
 
     await waitFor(() => {

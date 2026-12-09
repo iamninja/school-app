@@ -2,6 +2,7 @@
 
 import { athensToday } from "@/lib/push/athens-time";
 import { getErrorMessage } from "@/lib/expected-error";
+import { parseGreekAddress } from "@/lib/address";
 import * as React from "react";
 import { toast } from "sonner";
 import {
@@ -116,9 +117,10 @@ const PROFILE_FIELDS = [
   { key: "afm", label: "ΑΦΜ (tax ID)", placeholder: "123456789" },
   { key: "doy", label: "ΔΟΥ (tax office)", placeholder: "Α ΑΘΗΝΩΝ" },
   { key: "activityCode", label: "ΚΑΔ (activity code)", placeholder: "85.59" },
-  { key: "address", label: "Address", placeholder: "Οδός 1" },
+  { key: "address", label: "Street", placeholder: "Ερμού" },
+  { key: "streetNumber", label: "Street number", placeholder: "12" },
+  { key: "postalCode", label: "Postal code (ΤΚ)", placeholder: "105 63" },
   { key: "city", label: "City", placeholder: "Αθήνα" },
-  { key: "postalCode", label: "Postal code", placeholder: "12345" },
   { key: "phone", label: "Phone", placeholder: "2100000000" },
 ] as const;
 
@@ -126,12 +128,20 @@ type ProfileFieldKey = (typeof PROFILE_FIELDS)[number]["key"];
 type ProfileForm = Record<ProfileFieldKey, string>;
 
 function profileToForm(profile: BusinessProfile | null): ProfileForm {
+  // Before the street number had its own field it was part of the street:
+  // split it off once, for the owner to check and save.
+  const street =
+    profile?.address && !profile.street_number
+      ? parseGreekAddress(profile.address)
+      : null;
+  const splitStreet = street?.number && !street.city ? street : null;
   return {
     businessName: profile?.business_name ?? "",
     afm: profile?.afm ?? "",
     doy: profile?.doy ?? "",
     activityCode: profile?.activity_code ?? "",
-    address: profile?.address ?? "",
+    address: splitStreet?.street ?? profile?.address ?? "",
+    streetNumber: splitStreet?.number ?? profile?.street_number ?? "",
     city: profile?.city ?? "",
     postalCode: profile?.postal_code ?? "",
     phone: profile?.phone ?? "",
@@ -305,6 +315,7 @@ export function TeacherBusinessSettings({
       doy: form.doy || null,
       activity_code: form.activityCode || null,
       address: form.address || null,
+      street_number: form.streetNumber || null,
       city: form.city || null,
       postal_code: form.postalCode || null,
       phone: form.phone || null,

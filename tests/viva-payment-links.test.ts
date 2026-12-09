@@ -126,9 +126,9 @@ describe("payment link actions (no login)", () => {
 
   it("passes on an address typed on the link page", async () => {
     useAdmin({ family_id: "family-1" });
-    await startLinkPaymentAction(TOKEN, { kind: "balance" }, { address: "Ερμού 1, 10563 Αθήνα" });
+    await startLinkPaymentAction(TOKEN, { kind: "balance" }, { address: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" } });
     expect(startPayment).toHaveBeenCalledWith(
-      expect.objectContaining({ details: { address: "Ερμού 1, 10563 Αθήνα", name: undefined } }),
+      expect.objectContaining({ details: { address: { street: "Ερμού", number: "1", postalCode: "10563", city: "Αθήνα" }, name: undefined } }),
     );
   });
 

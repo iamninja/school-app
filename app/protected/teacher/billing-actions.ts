@@ -86,7 +86,7 @@ export async function listFamilyBalancesAction(): Promise<
   const { data: families, error: familiesError } = await supabase
     .from("families")
     .select(
-      "id, balance, balance_updated_at, address, family_parents(name, is_primary)",
+      "id, balance, balance_updated_at, address, address_street, family_parents(name, is_primary)",
     )
     .eq("teacher_id", userId)
     .is("deleted_at", null);
@@ -161,6 +161,7 @@ export async function listFamilyBalancesAction(): Promise<
       balance: Number(family.balance),
       balanceUpdatedAt: family.balance_updated_at,
       hasAddress: Boolean(family.address),
+      addressNeedsCheck: Boolean(family.address) && !family.address_street,
     };
   });
 }

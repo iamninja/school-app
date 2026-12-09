@@ -21,6 +21,8 @@ const DENYLIST_SUBSTRINGS = [
   "tax",
   "vat",
   "postal",
+  "street",
+  "city",
   "doy",
   "secret",
   "key",
