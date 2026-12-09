@@ -40,7 +40,7 @@ export async function getLinkPaymentOptionsAction(
     if (!family) return { success: false, error: INVALID_LINK };
     return {
       success: true,
-      data: await buildPaymentOptions(family.familyId, { name: family.payer.name }),
+      data: await buildPaymentOptions(family.familyId, family.payer),
     };
   } catch (error: unknown) {
     return toError(error, "Δεν ήταν δυνατή η φόρτωση των επιλογών πληρωμής");

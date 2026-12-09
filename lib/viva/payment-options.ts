@@ -34,13 +34,19 @@ export interface PaymentOptions {
    * so a forwarded pay link doesn't reveal where a family lives.
    */
   needsAddress: boolean;
-  /** No payer name on file: the dialog asks for it too. */
-  needsName: boolean;
+  /**
+   * The payer's first / last name is missing on file: the dialog asks for
+   * the missing part (the receipt needs the full name). As with the
+   * address, the name itself is never sent here.
+   */
+  needsFirstName: boolean;
+  needsLastName: boolean;
 }
 
 /** What the dialog collected because the family's file lacked it. */
 export interface PayerDetails {
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   address?: AddressInput;
 }
 
@@ -50,13 +56,14 @@ export interface PayerDetails {
  */
 export function sanitizeDetails(details: unknown): PayerDetails | undefined {
   if (!details || typeof details !== "object") return undefined;
-  const { name, address } = details as Record<string, unknown>;
+  const { firstName, lastName, address } = details as Record<string, unknown>;
   const clean = (value: unknown) =>
     typeof value === "string" ? value.slice(0, 500) : undefined;
   const parts =
     address && typeof address === "object" ? (address as Record<string, unknown>) : null;
   return {
-    name: clean(name),
+    firstName: clean(firstName),
+    lastName: clean(lastName),
     address: parts
       ? {
           street: clean(parts.street),

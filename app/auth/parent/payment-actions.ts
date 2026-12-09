@@ -25,7 +25,9 @@ const UNAVAILABLE = "Οι πληρωμές online δεν είναι διαθέσ
 async function currentParent(): Promise<{
   userId: string;
   familyId: string;
-  name: string | null;
+  parentId: string;
+  firstName: string | null;
+  lastName: string | null;
   email: string | null;
 } | null> {
   const supabase = await createClient();
@@ -36,7 +38,7 @@ async function currentParent(): Promise<{
 
   const { data: parent } = await supabase
     .from("family_parents")
-    .select("family_id, name, email")
+    .select("id, family_id, first_name, last_name, email")
     .eq("user_id", user.id)
     .maybeSingle();
   if (!parent) return null;
@@ -44,7 +46,9 @@ async function currentParent(): Promise<{
   return {
     userId: user.id,
     familyId: parent.family_id as string,
-    name: (parent.name as string | null) ?? null,
+    parentId: parent.id as string,
+    firstName: (parent.first_name as string | null) ?? null,
+    lastName: (parent.last_name as string | null) ?? null,
     email: (parent.email as string | null) ?? user.email ?? null,
   };
 }
@@ -70,7 +74,7 @@ export async function getParentPaymentOptionsAction(): Promise<
   try {
     return {
       success: true,
-      data: await buildPaymentOptions(parent.familyId, { name: parent.name }),
+      data: await buildPaymentOptions(parent.familyId, parent),
     };
   } catch (error: unknown) {
     return toError(error, "Δεν ήταν δυνατή η φόρτωση των επιλογών πληρωμής");
@@ -94,7 +98,12 @@ export async function startParentPaymentAction(
       choice,
       via: "portal",
       createdBy: parent.userId,
-      payer: { name: parent.name, email: parent.email },
+      payer: {
+        parentId: parent.parentId,
+        firstName: parent.firstName,
+        lastName: parent.lastName,
+        email: parent.email,
+      },
       details: sanitizeDetails(details),
     });
     return { success: true, data: { url } };

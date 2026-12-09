@@ -10,6 +10,7 @@ import {
   requireRecipientName,
   type AddressInput,
 } from "@/lib/address";
+import { joinName, normalizeNamePart } from "@/lib/person-name";
 import { submitReceiptToMyData } from "@/lib/mydata/submit-receipt";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import {
@@ -322,7 +323,7 @@ export async function verifyAndSettle(transactionId: string): Promise<SettleResu
  */
 export async function buildPaymentOptions(
   familyId: string,
-  payer: { name: string | null } = { name: null },
+  payer: PayerName = { firstName: null, lastName: null },
 ): Promise<PaymentOptions> {
   const admin = createServiceRoleClient();
 
@@ -363,7 +364,8 @@ export async function buildPaymentOptions(
     customMin: CUSTOM_AMOUNT_MIN,
     customMax: CUSTOM_AMOUNT_MAX,
     needsAddress: !family.address,
-    needsName: !payer.name?.trim(),
+    needsFirstName: !payer.firstName?.trim(),
+    needsLastName: !payer.lastName?.trim(),
   };
 }
 
@@ -472,12 +474,70 @@ async function familyAddressForOrder(
   return formatAddress(address);
 }
 
+/** The payer's name as on file (family_parents first_name / last_name). */
+export interface PayerName {
+  firstName: string | null;
+  lastName: string | null;
+}
+
+/**
+ * The payer's full name for the receipt: what's on file, with any missing
+ * part taken from what the parent typed. Throws unless both parts end up
+ * present (ΠΟΛ.1002/2014 needs the full name).
+ */
+function payerNameForOrder(
+  payer: PayerName,
+  details: PayerDetails | undefined,
+): { firstName: string; lastName: string; fill: Partial<Record<"first_name" | "last_name", string>> } {
+  const onFile = {
+    first: normalizeNamePart(payer.firstName),
+    last: normalizeNamePart(payer.lastName),
+  };
+  const firstName = onFile.first ?? normalizeNamePart(details?.firstName);
+  const lastName = onFile.last ?? normalizeNamePart(details?.lastName);
+  if (!firstName || !lastName) {
+    throw new ExpectedError(
+      "Το ονοματεπώνυμο του πελάτη είναι υποχρεωτικό στην απόδειξη",
+    );
+  }
+  const fill: Partial<Record<"first_name" | "last_name", string>> = {};
+  if (!onFile.first) fill.first_name = firstName;
+  if (!onFile.last) fill.last_name = lastName;
+  return { firstName, lastName, fill };
+}
+
+/**
+ * Saves the name parts the parent typed to their row. Like the address,
+ * only an empty part is ever filled, so a pay link can't overwrite a name.
+ */
+async function savePayerName(
+  admin: ReturnType<typeof createServiceRoleClient>,
+  parentId: string | null,
+  fill: Partial<Record<"first_name" | "last_name", string>>,
+): Promise<void> {
+  if (!parentId) return;
+  for (const column of ["first_name", "last_name"] as const) {
+    const value = fill[column];
+    if (!value) continue;
+    const { error } = await admin
+      .from("family_parents")
+      .update({ [column]: value })
+      .eq("id", parentId)
+      .is(column, null);
+    if (error) throw error;
+  }
+}
+
 export interface StartPaymentInput {
   familyId: string;
   choice: PaymentChoice;
   via: "portal" | "link";
   createdBy: string | null;
-  payer: { name: string | null; email: string | null };
+  /**
+   * The parent paying (portal) or the family's primary parent (link):
+   * their row id (null if the family has none) and name as on file.
+   */
+  payer: PayerName & { parentId: string | null; email: string | null };
   /** Name/address the parent typed because the family's file lacked them. */
   details?: PayerDetails;
 }
@@ -497,14 +557,18 @@ export async function startPayment(input: StartPaymentInput): Promise<string> {
   // ΠΟΛ.1002/2014: the receipt this payment produces must show the
   // customer's full name and address. Whatever the family's file lacks, the
   // parent supplied in the dialog.
-  const recipientName = requireRecipientName(input.payer.name || input.details?.name);
+  const payerName = payerNameForOrder(input.payer, input.details);
+  const recipientName = requireRecipientName(
+    joinName(payerName.firstName, payerName.lastName),
+  );
   const recipientAddress = await familyAddressForOrder(
     admin,
     input.familyId,
     input.details?.address,
   );
+  await savePayerName(admin, input.payer.parentId, payerName.fill);
 
-  const options = await buildPaymentOptions(input.familyId, { name: recipientName });
+  const options = await buildPaymentOptions(input.familyId, payerName);
   const plan = planOrder(options, input.choice);
 
   const { data: order, error: insertError } = await admin
