@@ -12,6 +12,7 @@ import { lessonInProgress, type DayEventLesson, type DayLesson } from "@/lib/tea
 import { fromMinutes, layoutDay, toMinutes, type ExamBlock } from "@/lib/calendar-exams";
 import { TrialOutcomeButtons } from "@/components/teacher-app/trial-outcome";
 import { CompanionTasks } from "@/components/teacher-app/task-list";
+import { NameDayChip } from "@/components/teacher-app/name-day-chip";
 
 // Same palette as the console's Calendar tab (components/teacher-calendar.tsx
 // WEEK_ROW_CLASSES), so a lesson's kind reads the same on both. A plain
@@ -186,6 +187,7 @@ export default async function TeacherAppTodayPage({
               : `${lesson.marked}/${lesson.rosterSize} marked` +
                 (lesson.absent > 0 ? ` · ${lesson.absent} absent` : "")}
             <TaskChip counts={day.lessonTaskCounts[`class:${lesson.classId}`]} />
+            {!cancelled && <NameDayChip names={lesson.celebrants} />}
           </div>
         </div>
         {!cancelled && (
@@ -249,6 +251,7 @@ export default async function TeacherAppTodayPage({
                 ? (STATUS_LABELS[lesson.status] ?? lesson.status)
                 : "Not marked"}
               <TaskChip counts={day.lessonTaskCounts[`event:${lesson.eventId}`]} />
+              {lesson.nameDay && <NameDayChip />}
             </div>
           </div>
           <span

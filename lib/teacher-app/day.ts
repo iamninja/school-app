@@ -41,6 +41,8 @@ export type DayLesson = {
   rosterSize: number;
   marked: number;
   absent: number;
+  /** First names of this lesson's students who have their name day that day. */
+  celebrants: string[];
 };
 
 export type DayAttendanceRow = { class_id: string; student_id: string; status: string };
@@ -97,12 +99,15 @@ export function buildDayLessons({
   projection,
   rosterByClass,
   attendance,
+  nameDayStudents = new Map(),
 }: {
   date: string;
   projection: DayProjection;
   /** Active student ids per class. */
   rosterByClass: Map<string, Set<string>>;
   attendance: DayAttendanceRow[];
+  /** Students with their name day on `date`: id -> first name. */
+  nameDayStudents?: Map<string, string>;
 }): DayLesson[] {
   const occurrences = projectOccurrences({
     from: date,
@@ -146,6 +151,7 @@ export function buildDayLessons({
       rosterSize: roster.size,
       marked: marks.length,
       absent: marks.filter((row) => row.status === "absent").length,
+      celebrants: [...roster].flatMap((id) => nameDayStudents.get(id) ?? []),
     });
   }
 
@@ -171,17 +177,22 @@ export type DayEventLesson = {
   status: string;
   /** Trial only. */
   trialOutcome: "came" | "no_show" | null;
+  /** One-off only: the student has their name day that day. */
+  nameDay: boolean;
 };
 
 export function buildDayEventLessons({
   date,
   projection,
   statusByEventId,
+  nameDayStudents = new Map(),
 }: {
   date: string;
   projection: DayProjection;
   /** One-off lessons' marks that day, by calendar event id. */
   statusByEventId: Map<string, string>;
+  /** Students with their name day on `date`: id -> first name. */
+  nameDayStudents?: Map<string, string>;
 }): DayEventLesson[] {
   const outcomes = new Map(
     projection.events.map((event) => [event.id, event.trial_outcome ?? null]),
@@ -209,6 +220,10 @@ export function buildDayEventLessons({
       startTime: occurrence.startTime,
       status: statusByEventId.get(occurrence.eventId!) ?? "",
       trialOutcome: occurrence.kind === "trial_lesson" ? (outcomes.get(occurrence.eventId!) ?? null) : null,
+      nameDay:
+        occurrence.kind === "ad_hoc_lesson" &&
+        occurrence.studentId !== null &&
+        nameDayStudents.has(occurrence.studentId),
     }));
 }
 

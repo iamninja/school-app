@@ -97,6 +97,35 @@ describe("buildDayLessons", () => {
     expect(thursday[0]).toMatchObject({ classId: CLASS_A.id, rosterSize: 1, marked: 0 });
   });
 
+  it("names the students of each lesson who have their name day", () => {
+    const nameDayStudents = new Map([
+      ["s2", "Γιώργος"],
+      ["s3", "Ελένη"],
+    ]);
+    const lessons = buildDayLessons({
+      date: MONDAY,
+      projection: projection(),
+      rosterByClass: ROSTERS,
+      attendance: [],
+      nameDayStudents,
+    });
+    expect(lessons.find((l) => l.classId === CLASS_A.id)?.celebrants).toEqual(["Γιώργος", "Ελένη"]);
+    expect(lessons.find((l) => l.classId === CLASS_B.id)?.celebrants).toEqual([]);
+
+    // Thursday's hour is s3's alone: s2 isn't in that lesson.
+    const split = projection({
+      slots: [{ classId: CLASS_A.id, day: "Thu", time: "16:00", studentIds: ["s3"] }],
+    });
+    const thursday = buildDayLessons({
+      date: "2026-09-10",
+      projection: split,
+      rosterByClass: ROSTERS,
+      attendance: [],
+      nameDayStudents,
+    });
+    expect(thursday[0].celebrants).toEqual(["Ελένη"]);
+  });
+
   it("shows a cancelled lesson as cancelled", () => {
     const lessons = buildDayLessons({
       date: MONDAY,
@@ -365,6 +394,19 @@ describe("buildDayEventLessons", () => {
     ).toEqual([
       expect.objectContaining({ eventId: "one-off", kind: "ad_hoc_lesson", name: "Ada Lovelace", status: "present", trialOutcome: null }),
       expect.objectContaining({ eventId: "trial", kind: "trial_lesson", name: "Νίκος", status: "", trialOutcome: "no_show" }),
+    ]);
+  });
+
+  it("marks a one-off whose student has their name day", () => {
+    const lessons = buildDayEventLessons({
+      date: MONDAY,
+      projection: projection({ events }),
+      statusByEventId: new Map(),
+      nameDayStudents: new Map([["s1", "Ada"]]),
+    });
+    expect(lessons.map((l) => [l.eventId, l.nameDay])).toEqual([
+      ["one-off", true],
+      ["trial", false],
     ]);
   });
 
