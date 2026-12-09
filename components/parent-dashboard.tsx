@@ -65,6 +65,7 @@ import {
 } from "@/lib/greek-labels";
 import { fromIsoDate } from "@/lib/calendar-projection";
 import { lessonTimeLabel, slotWindow } from "@/lib/schedule-grid";
+import { greetingName } from "@/lib/person-name";
 
 type ParentDashboardProps = {
   /** Shows "Πληρωμή online" - only when Viva is configured on the server. */
@@ -72,6 +73,8 @@ type ParentDashboardProps = {
   parent: {
     id: string;
     name: string | null;
+    /** family_parents.first_name; absent in demo data, which uses `name`. */
+    firstName?: string | null;
     email: string | null;
     phone: string | null;
     isPrimary: boolean;
@@ -798,7 +801,7 @@ export function ParentDashboard(props: ParentDashboardProps) {
   const otherParents = props.allParents.filter(
     (p) => p.email !== props.parent.email,
   );
-  const parentFirstName = props.parent.name?.trim().split(/\s+/)[0] ?? null;
+  const parentFirstName = greetingName(props.parent);
   // Direct IRIS to the business ΑΦΜ - needs no Viva, only a valid ΑΦΜ.
   const businessIrisAfm = irisAfm(props.business?.afm);
   const irisSurname = (
@@ -827,7 +830,7 @@ export function ParentDashboard(props: ParentDashboardProps) {
             {format(new Date(), "EEEE d MMMM yyyy", { locale: el })}
           </p>
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Καλωσήρθατε, {parentFirstName}
+            Καλωσήρθατε{parentFirstName ? `, ${parentFirstName}` : ""}
             <span className="text-brand">.</span>
           </h1>
           <p className="text-muted-foreground">

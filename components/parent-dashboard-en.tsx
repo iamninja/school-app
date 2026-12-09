@@ -55,6 +55,7 @@ import {
 } from "@/lib/portal-labels-en";
 import { fromIsoDate } from "@/lib/calendar-projection";
 import { lessonTimeLabel, slotWindow } from "@/lib/schedule-grid";
+import { greetingName } from "@/lib/person-name";
 
 /**
  * English counterpart to parent-dashboard.tsx, for the public /demo-en
@@ -71,6 +72,7 @@ type ParentDashboardEnProps = {
   parent: {
     id: string;
     name: string | null;
+    firstName?: string | null;
     email: string | null;
     phone: string | null;
     isPrimary: boolean;
@@ -781,7 +783,7 @@ export function ParentDashboardEn(props: ParentDashboardEnProps) {
   const otherParents = props.allParents.filter(
     (p) => p.email !== props.parent.email,
   );
-  const parentFirstName = props.parent.name?.trim().split(/\s+/)[0] ?? null;
+  const parentFirstName = greetingName(props.parent);
 
   const [isHistoryOpen, setIsHistoryOpen] = React.useState(false);
   const [viewingReceipt, setViewingReceipt] = React.useState<Receipt | null>(
@@ -802,7 +804,7 @@ export function ParentDashboardEn(props: ParentDashboardEnProps) {
             {format(new Date(), "EEEE, MMMM d, yyyy", { locale: enUS })}
           </p>
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            Welcome back, {parentFirstName}
+            Welcome back{parentFirstName ? `, ${parentFirstName}` : ""}
             <span className="text-brand">.</span>
           </h1>
           <p className="text-muted-foreground">

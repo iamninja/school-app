@@ -111,7 +111,7 @@ export async function getParentDashboardDataAction(): Promise<
 
   const { data: parent, error: parentError } = await supabase
     .from("family_parents")
-    .select("id, name, email, phone, is_primary, family_id")
+    .select("id, name, first_name, email, phone, is_primary, family_id")
     .eq("user_id", user.id)
     .single();
 
@@ -549,6 +549,7 @@ export async function getParentDashboardDataAction(): Promise<
       parent: {
         id: parent.id,
         name: parent.name,
+        firstName: parent.first_name ?? null,
         email: parent.email,
         phone: parent.phone,
         isPrimary: parent.is_primary,
