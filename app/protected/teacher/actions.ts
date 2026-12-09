@@ -12,6 +12,7 @@ import {
   type AddressInput,
   type StructuredAddress,
 } from "@/lib/address";
+import { joinName, normalizeNamePart } from "@/lib/person-name";
 import { normalizeHourStudents } from "@/lib/class-hours";
 import { SCHEDULE_ROWS, slotWindow, timeToMinutes } from "@/lib/schedule-grid";
 import { runAfterResponse } from "@/lib/push/hooks";
@@ -740,10 +741,12 @@ type CreateStudentBase = {
 export type CreateStudentInput =
   | (CreateStudentBase & {
       familyMode: "new";
-      parentName: string;
+      parentFirstName: string;
+      parentLastName: string;
       parentEmail: string;
       parentPhone: string;
-      parentTwoName?: string;
+      parentTwoFirstName?: string;
+      parentTwoLastName?: string;
       parentTwoEmail?: string;
       parentTwoPhone?: string;
       /** The household address printed on receipts; optional here. */
@@ -753,6 +756,33 @@ export type CreateStudentInput =
       familyMode: "existing";
       familyId: string;
     });
+
+type ParentNameInput = {
+  parentFirstName: string;
+  parentLastName: string;
+  parentTwoFirstName?: string;
+  parentTwoLastName?: string;
+};
+
+/**
+ * Normalizes both parents' name parts. A second parent who has a name needs
+ * both parts: whoever logs in and pays online becomes the receipt's
+ * customer, and a receipt needs a full name (ΠΟΛ.1002/2014). The primary
+ * parent's completeness is up to the caller: new families need both parts,
+ * existing ones may still miss one from before the first/last split.
+ */
+function parentNameParts(data: ParentNameInput) {
+  const names = {
+    first: normalizeNamePart(data.parentFirstName),
+    last: normalizeNamePart(data.parentLastName),
+    twoFirst: normalizeNamePart(data.parentTwoFirstName),
+    twoLast: normalizeNamePart(data.parentTwoLastName),
+  };
+  if (Boolean(names.twoFirst) !== Boolean(names.twoLast)) {
+    throw new ExpectedError("Enter both the second parent's first and last name");
+  }
+  return names;
+}
 
 export async function createStudentAction(data: CreateStudentInput) {
   const supabase = await createClient();
@@ -765,6 +795,14 @@ export async function createStudentAction(data: CreateStudentInput) {
   }
 
   await requireTeacher(supabase, user.id);
+
+  // Checked before anything is written, so a bad name leaves no half-made
+  // family or student behind.
+  const parentNames =
+    data.familyMode === "new" ? parentNameParts(data) : null;
+  if (parentNames && (!parentNames.first || !parentNames.last)) {
+    throw new ExpectedError("Enter the parent's first and last name");
+  }
 
   let familyId: string;
   let familyAddress: string | null;
@@ -824,21 +862,23 @@ export async function createStudentAction(data: CreateStudentInput) {
     throw studentError;
   }
 
-  if (data.familyMode === "new") {
+  if (parentNames && data.familyMode === "new") {
     const parentsToInsert = [
       {
         family_id: familyId,
-        name: data.parentName || null,
+        first_name: parentNames.first,
+        last_name: parentNames.last,
         email: data.parentEmail || null,
         phone: data.parentPhone || null,
         is_primary: true,
       },
     ];
 
-    if (data.parentTwoName || data.parentTwoEmail || data.parentTwoPhone) {
+    if (parentNames.twoFirst || data.parentTwoEmail || data.parentTwoPhone) {
       parentsToInsert.push({
         family_id: familyId,
-        name: data.parentTwoName || null,
+        first_name: parentNames.twoFirst,
+        last_name: parentNames.twoLast,
         email: data.parentTwoEmail || null,
         phone: data.parentTwoPhone || null,
         is_primary: false,
@@ -890,10 +930,16 @@ export async function createStudentAction(data: CreateStudentInput) {
     email: data.email,
     phone: data.phone ?? "",
     withdrawnAt: null as string | null,
-    parentName: data.familyMode === "new" ? data.parentName : "",
+    parentFirstName: parentNames?.first ?? "",
+    parentLastName: parentNames?.last ?? "",
+    parentName: joinName(parentNames?.first, parentNames?.last),
     parentEmail: data.familyMode === "new" ? data.parentEmail : "",
     parentPhone: data.familyMode === "new" ? data.parentPhone : "",
-    parentTwoName: data.familyMode === "new" ? data.parentTwoName : undefined,
+    parentTwoFirstName: parentNames ? (parentNames.twoFirst ?? "") : undefined,
+    parentTwoLastName: parentNames ? (parentNames.twoLast ?? "") : undefined,
+    parentTwoName: parentNames
+      ? joinName(parentNames.twoFirst, parentNames.twoLast)
+      : undefined,
     parentTwoEmail: data.familyMode === "new" ? data.parentTwoEmail : undefined,
     parentTwoPhone: data.familyMode === "new" ? data.parentTwoPhone : undefined,
     familyAddress: familyAddress ?? "",
@@ -912,10 +958,12 @@ export type UpdateStudentInput = {
   email: string;
   phone?: string;
   tuitionAmount: string;
-  parentName: string;
+  parentFirstName: string;
+  parentLastName: string;
   parentEmail: string;
   parentPhone: string;
-  parentTwoName?: string;
+  parentTwoFirstName?: string;
+  parentTwoLastName?: string;
   parentTwoEmail?: string;
   parentTwoPhone?: string;
   /**
@@ -936,6 +984,8 @@ export async function updateStudentAction(data: UpdateStudentInput) {
   }
 
   await requireTeacher(supabase, user.id);
+
+  const parentNames = parentNameParts(data);
 
   const { data: existingStudent, error: lookupError } = await supabase
     .from("students")
@@ -1000,7 +1050,8 @@ export async function updateStudentAction(data: UpdateStudentInput) {
   const parentUpserts: Array<{
     id?: string;
     family_id: string;
-    name: string | null;
+    first_name: string | null;
+    last_name: string | null;
     email: string | null;
     phone: string | null;
     is_primary: boolean;
@@ -1010,15 +1061,22 @@ export async function updateStudentAction(data: UpdateStudentInput) {
     parentUpserts.push({
       id: primaryParent.id,
       family_id: familyId,
-      name: data.parentName || null,
+      first_name: parentNames.first,
+      last_name: parentNames.last,
       email: data.parentEmail || null,
       phone: data.parentPhone || null,
       is_primary: true,
     });
-  } else if (data.parentName || data.parentEmail || data.parentPhone) {
+  } else if (
+    parentNames.first ||
+    parentNames.last ||
+    data.parentEmail ||
+    data.parentPhone
+  ) {
     parentUpserts.push({
       family_id: familyId,
-      name: data.parentName || null,
+      first_name: parentNames.first,
+      last_name: parentNames.last,
       email: data.parentEmail || null,
       phone: data.parentPhone || null,
       is_primary: true,
@@ -1029,15 +1087,17 @@ export async function updateStudentAction(data: UpdateStudentInput) {
     parentUpserts.push({
       id: secondaryParent.id,
       family_id: familyId,
-      name: data.parentTwoName || null,
+      first_name: parentNames.twoFirst,
+      last_name: parentNames.twoLast,
       email: data.parentTwoEmail || null,
       phone: data.parentTwoPhone || null,
       is_primary: false,
     });
-  } else if (data.parentTwoName || data.parentTwoEmail || data.parentTwoPhone) {
+  } else if (parentNames.twoFirst || data.parentTwoEmail || data.parentTwoPhone) {
     parentUpserts.push({
       family_id: familyId,
-      name: data.parentTwoName || null,
+      first_name: parentNames.twoFirst,
+      last_name: parentNames.twoLast,
       email: data.parentTwoEmail || null,
       phone: data.parentTwoPhone || null,
       is_primary: false,
@@ -1083,10 +1143,14 @@ export async function updateStudentAction(data: UpdateStudentInput) {
     gradeLevel: data.gradeLevel,
     email: data.email,
     phone: data.phone ?? "",
-    parentName: data.parentName,
+    parentFirstName: parentNames.first ?? "",
+    parentLastName: parentNames.last ?? "",
+    parentName: joinName(parentNames.first, parentNames.last),
     parentEmail: data.parentEmail,
     parentPhone: data.parentPhone,
-    parentTwoName: data.parentTwoName,
+    parentTwoFirstName: parentNames.twoFirst ?? "",
+    parentTwoLastName: parentNames.twoLast ?? "",
+    parentTwoName: joinName(parentNames.twoFirst, parentNames.twoLast),
     parentTwoEmail: data.parentTwoEmail,
     parentTwoPhone: data.parentTwoPhone,
     /** Only when the caller sent an address: what was saved ("" = cleared). */

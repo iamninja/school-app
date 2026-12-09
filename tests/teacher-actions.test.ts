@@ -38,7 +38,8 @@ const baseNewFamilyInput = {
   lastName: "Carter",
   gradeLevel: "10",
   email: "maya@example.com",
-  parentName: "Jordan Carter",
+  parentFirstName: "Jordan",
+  parentLastName: "Carter",
   parentEmail: "parent@example.com",
   parentPhone: "(555) 123-4567",
   tuitionAmount: "420",
@@ -64,6 +65,46 @@ describe("teacher actions - createStudentAction", () => {
     expect(result.id).toBe("student-1");
     expect(result.familyId).toBe("family-1");
     expect(result.parentName).toBe("Jordan Carter");
+    expect(result.parentFirstName).toBe("Jordan");
+    expect(result.parentLastName).toBe("Carter");
+  });
+
+  it("writes first_name/last_name (never the generated name) for new parents", async () => {
+    const client = createMockSupabaseClient({
+      families: { data: { id: "family-1" }, error: null },
+      students: { data: { id: "student-1" }, error: null },
+      family_parents: { data: null, error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createStudentAction({
+      ...baseNewFamilyInput,
+      parentFirstName: "  Μαρία  Ελένη ",
+      parentLastName: " Παπαδοπούλου",
+      parentTwoFirstName: "Νίκος",
+      parentTwoLastName: "Παπαδόπουλος",
+    });
+
+    const parents = client.from.mock.results[client.from.mock.calls.findIndex(([t]) => t === "family_parents")].value;
+    const rows = parents.insert.mock.calls[0][0];
+    expect(rows).toEqual([
+      expect.objectContaining({ first_name: "Μαρία Ελένη", last_name: "Παπαδοπούλου", is_primary: true }),
+      expect.objectContaining({ first_name: "Νίκος", last_name: "Παπαδόπουλος", is_primary: false }),
+    ]);
+    for (const row of rows) expect(row).not.toHaveProperty("name");
+  });
+
+  it("rejects a new family whose parent lacks a first or last name, before writing anything", async () => {
+    const client = createMockSupabaseClient({});
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(
+      createStudentAction({ ...baseNewFamilyInput, parentLastName: "  " }),
+    ).rejects.toThrow("Enter the parent's first and last name");
+    await expect(
+      createStudentAction({ ...baseNewFamilyInput, parentTwoFirstName: "Jamie" }),
+    ).rejects.toThrow("Enter both the second parent's first and last name");
+    expect(client.from).not.toHaveBeenCalled();
   });
 
   it("stores the household address on a new family", async () => {
@@ -205,7 +246,8 @@ describe("teacher actions - updateStudentAction", () => {
     gradeLevel: "10",
     email: "maya@example.com",
     tuitionAmount: "420",
-    parentName: "Jordan Carter",
+    parentFirstName: "Jordan",
+    parentLastName: "Carter",
     parentEmail: "parent@example.com",
     parentPhone: "(555) 123-4567",
   };
@@ -307,7 +349,8 @@ describe("teacher actions - updateStudentAction", () => {
 
     const result = await updateStudentAction({
       ...baseUpdateInput,
-      parentTwoName: "Jamie Carter",
+      parentTwoFirstName: "Jamie",
+      parentTwoLastName: "Carter",
       parentTwoEmail: "jamie@example.com",
       parentTwoPhone: "(555) 999-1111",
     });
@@ -334,7 +377,8 @@ describe("teacher actions - updateStudentAction", () => {
 
     await updateStudentAction({
       ...baseUpdateInput,
-      parentTwoName: "Jamie Carter",
+      parentTwoFirstName: "Jamie",
+      parentTwoLastName: "Carter",
       parentTwoEmail: "jamie@example.com",
     });
 
@@ -346,7 +390,7 @@ describe("teacher actions - updateStudentAction", () => {
     const upserted = parentCalls.flatMap((call) => call.chain.upsert.mock.calls.map((args: unknown[]) => args[0]));
     const inserted = parentCalls.flatMap((call) => call.chain.insert.mock.calls.map((args: unknown[]) => args[0]));
     expect(upserted).toEqual([[expect.objectContaining({ id: "parent-1", is_primary: true })]]);
-    expect(inserted).toEqual([[expect.objectContaining({ name: "Jamie Carter", is_primary: false })]]);
+    expect(inserted).toEqual([[expect.objectContaining({ first_name: "Jamie", last_name: "Carter", is_primary: false })]]);
     expect(inserted[0][0]).not.toHaveProperty("id");
   });
 

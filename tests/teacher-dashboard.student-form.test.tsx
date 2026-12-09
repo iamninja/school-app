@@ -52,10 +52,11 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -75,10 +76,11 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -98,10 +100,11 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -121,10 +124,11 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.type(screen.getByLabelText(/^grade$/i), "10");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -144,8 +148,8 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
     await user.type(
@@ -167,11 +171,12 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(screen.getByLabelText(/parent phone/i), "(555) 123-4567");
 
     await user.click(screen.getByRole("button", { name: /create student/i }));
@@ -187,11 +192,12 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -214,9 +220,13 @@ describe("TeacherDashboard student form", () => {
       gradeLevel: "10",
       email: "maya@example.com",
       phone: "",
+      parentFirstName: "Jordan",
+      parentLastName: "Carter",
       parentName: "Jordan Carter",
       parentEmail: "parent@example.com",
       parentPhone: "(555) 123-4567",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
@@ -232,11 +242,12 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -262,9 +273,13 @@ describe("TeacherDashboard student form", () => {
       gradeLevel: "10",
       email: "maya@example.com",
       phone: "(555) 987-6543",
+      parentFirstName: "Jordan",
+      parentLastName: "Carter",
       parentName: "Jordan Carter",
       parentEmail: "parent@example.com",
       parentPhone: "(555) 123-4567",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
@@ -280,12 +295,13 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
     await user.type(screen.getByLabelText(/^phone/i), "(555) 987-6543");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -317,7 +333,7 @@ describe("TeacherDashboard student form", () => {
       "Please fill in all required fields",
       {
         description:
-          "Missing: First name, Last name, Grade, Email, Parent name, Parent email, Parent phone",
+          "Missing: First name, Last name, Grade, Email, Parent first name, Parent last name, Parent email, Parent phone",
       },
     );
   });
@@ -331,14 +347,14 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
     await user.click(screen.getByRole("button", { name: /create student/i }));
 
     expect(toastError).toHaveBeenCalledWith(
       "Please fill in all required fields",
       {
         description:
-          "Missing: Last name, Grade, Email, Parent name, Parent email, Parent phone",
+          "Missing: Last name, Grade, Email, Parent first name, Parent last name, Parent email, Parent phone",
       },
     );
   });
@@ -352,8 +368,8 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
     // Missing all parent info
@@ -363,7 +379,7 @@ describe("TeacherDashboard student form", () => {
     expect(toastError).toHaveBeenCalledWith(
       "Please fill in all required fields",
       {
-        description: "Missing: Parent name, Parent email, Parent phone",
+        description: "Missing: Parent first name, Parent last name, Parent email, Parent phone",
       },
     );
   });
@@ -377,11 +393,12 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("tab", { name: /students/i }));
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     // Grade not selected
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -410,11 +427,11 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("button", { name: /create student/i }));
 
     // Check that required fields have error styling (red border)
-    const firstNameInput = screen.getByLabelText(/first name/i);
-    const lastNameInput = screen.getByLabelText(/last name/i);
+    const firstNameInput = screen.getByLabelText(/^first name/i);
+    const lastNameInput = screen.getByLabelText(/^last name/i);
     const gradeSelect = screen.getByLabelText(/^grade$/i);
     const emailInput = screen.getByLabelText(/^email$/i);
-    const parentNameInput = screen.getByLabelText(/parent name/i);
+    const parentNameInput = screen.getByLabelText(/parent first name/i);
     const parentEmailInput = screen.getByLabelText(/parent email/i);
     const parentPhoneInput = screen.getByLabelText(/parent phone/i);
 
@@ -438,7 +455,7 @@ describe("TeacherDashboard student form", () => {
     // Submit empty form to trigger errors
     await user.click(screen.getByRole("button", { name: /create student/i }));
 
-    const firstNameInput = screen.getByLabelText(/first name/i);
+    const firstNameInput = screen.getByLabelText(/^first name/i);
     expect(firstNameInput).toHaveClass("border-red-500");
 
     // Start typing in the field
@@ -459,16 +476,16 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("button", { name: /add student/i }));
 
     // Fill in some fields but not all
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
 
     // Try to submit
     await user.click(screen.getByRole("button", { name: /create student/i }));
 
     // Filled fields should NOT have error styling
-    const firstNameInput = screen.getByLabelText(/first name/i);
-    const lastNameInput = screen.getByLabelText(/last name/i);
+    const firstNameInput = screen.getByLabelText(/^first name/i);
+    const lastNameInput = screen.getByLabelText(/^last name/i);
     const gradeSelect = screen.getByLabelText(/^grade$/i);
 
     expect(firstNameInput).not.toHaveClass("border-red-500");
@@ -477,7 +494,7 @@ describe("TeacherDashboard student form", () => {
 
     // Empty fields should have error styling
     const emailInput = screen.getByLabelText(/^email$/i);
-    const parentNameInput = screen.getByLabelText(/parent name/i);
+    const parentNameInput = screen.getByLabelText(/parent first name/i);
     const parentEmailInput = screen.getByLabelText(/parent email/i);
     const parentPhoneInput = screen.getByLabelText(/parent phone/i);
 
@@ -500,9 +517,13 @@ describe("TeacherDashboard student form", () => {
       gradeLevel: "10",
       email: "maya@example.com",
       phone: "",
+      parentFirstName: "Jordan",
+      parentLastName: "Carter",
       parentName: "Jordan Carter",
       parentEmail: "parent@example.com",
       parentPhone: "(555) 123-4567",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
@@ -522,14 +543,15 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("button", { name: /create student/i }));
 
     // Verify fields are highlighted
-    expect(screen.getByLabelText(/first name/i)).toHaveClass("border-red-500");
+    expect(screen.getByLabelText(/^first name/i)).toHaveClass("border-red-500");
 
     // Now fill all required fields
-    await user.type(screen.getByLabelText(/first name/i), "Maya");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Maya");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "maya@example.com");
-    await user.type(screen.getByLabelText(/parent name/i), "Jordan Carter");
+    await user.type(screen.getByLabelText(/parent first name/i), "Jordan");
+    await user.type(screen.getByLabelText(/parent last name/i), "Carter");
     await user.type(
       screen.getByLabelText(/parent email/i),
       "parent@example.com",
@@ -547,7 +569,7 @@ describe("TeacherDashboard student form", () => {
 
     // Reopening it should show a cleared form with no leftover error styling
     await user.click(screen.getByRole("button", { name: /add student/i }));
-    const firstNameInput = screen.getByLabelText(/first name/i);
+    const firstNameInput = screen.getByLabelText(/^first name/i);
     expect(firstNameInput).toHaveValue("");
     expect(firstNameInput).not.toHaveClass("border-red-500");
   });
@@ -590,9 +612,13 @@ describe("TeacherDashboard student form", () => {
       gradeLevel: "10",
       email: "liam@example.com",
       phone: "",
+      parentFirstName: "",
+      parentLastName: "",
       parentName: "",
       parentEmail: "",
       parentPhone: "",
+      parentTwoFirstName: undefined,
+      parentTwoLastName: undefined,
       parentTwoName: undefined,
       parentTwoEmail: undefined,
       parentTwoPhone: undefined,
@@ -621,8 +647,8 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("button", { name: /add student/i }));
     await user.click(screen.getByRole("radio", { name: /existing family/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Liam");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Liam");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "liam@example.com");
     await user.selectOptions(screen.getByLabelText(/select family/i), "family-1");
@@ -660,8 +686,8 @@ describe("TeacherDashboard student form", () => {
     await user.click(screen.getByRole("button", { name: /add student/i }));
     await user.click(screen.getByRole("radio", { name: /existing family/i }));
 
-    await user.type(screen.getByLabelText(/first name/i), "Liam");
-    await user.type(screen.getByLabelText(/last name/i), "Carter");
+    await user.type(screen.getByLabelText(/^first name/i), "Liam");
+    await user.type(screen.getByLabelText(/^last name/i), "Carter");
     await user.selectOptions(screen.getByLabelText(/^grade$/i), "10");
     await user.type(screen.getByLabelText(/^email$/i), "liam@example.com");
 
@@ -693,6 +719,8 @@ describe("TeacherDashboard student form", () => {
             email: "maya@example.com",
             familyId: "family-1",
             withdrawnAt: null,
+            parentFirstName: "Jordan",
+            parentLastName: "Carter",
             parentName: "Jordan Carter",
             parentEmail: "parent@example.com",
             parentPhone: "(555) 123-4567",

@@ -63,6 +63,8 @@ describe("TeacherDashboard student detail - edit", () => {
         email: "maya@example.com",
         hasAccount: true,
         familyId: "family-1",
+        parentFirstName: "Jordan",
+        parentLastName: "Carter",
         parentName: "Jordan Carter",
         parentEmail: "parent@example.com",
         parentPhone: "(555) 123-4567",
@@ -77,6 +79,8 @@ describe("TeacherDashboard student detail - edit", () => {
         gradeLevel: "7",
         email: "emma@example.com",
         familyId: "family-1",
+        parentFirstName: "Jordan",
+        parentLastName: "Carter",
         parentName: "Jordan Carter",
         parentEmail: "parent@example.com",
         parentPhone: "(555) 123-4567",
@@ -137,7 +141,7 @@ describe("TeacherDashboard student detail - edit", () => {
     await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
 
     const dialog = screen.getByRole("dialog");
-    const firstNameInput = within(dialog).getByLabelText(/first name/i);
+    const firstNameInput = within(dialog).getByLabelText(/^first name/i);
     await user.clear(firstNameInput);
 
     await user.click(within(dialog).getByRole("button", { name: /save/i }));
@@ -152,6 +156,72 @@ describe("TeacherDashboard student detail - edit", () => {
     // The dialog should still be open with the invalid state, not silently
     // closed.
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("flags a parent saved without a surname and still lets the student be edited", async () => {
+    const user = userEvent.setup();
+    const updateStudentAction = vi.mocked(actions.updateStudentAction);
+    updateStudentAction.mockResolvedValue({
+      ...baseProps.initialStudents[0],
+      phone: "",
+      parentFirstName: "Jordan",
+      parentLastName: "",
+      parentName: "Jordan",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
+      parentTwoName: "",
+      parentTwoEmail: "",
+      parentTwoPhone: "",
+      familyAddress: "",
+      familyStructuredAddress: null,
+      billingWarning: null,
+    });
+    render(
+      <TeacherDashboard
+        {...baseProps}
+        initialStudents={baseProps.initialStudents.map((student) => ({
+          ...student,
+          parentLastName: "",
+          parentName: "Jordan",
+        }))}
+      />,
+    );
+    await user.click(screen.getByRole("tab", { name: /students/i }));
+    expect(screen.getAllByText(/surname missing/i).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByText(/maya carter/i));
+    await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+
+    await waitFor(() => {
+      expect(updateStudentAction).toHaveBeenCalledWith(
+        expect.objectContaining({ parentFirstName: "Jordan", parentLastName: "" }),
+      );
+    });
+  });
+
+  it("won't save a second parent with only half a name", async () => {
+    const user = userEvent.setup();
+    const updateStudentAction = vi.mocked(actions.updateStudentAction);
+    const toastError = vi.mocked(toast.error);
+
+    await openMayaDetail(user);
+    await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: /add second parent/i }),
+    );
+    await user.type(within(dialog).getAllByLabelText(/^first name/i)[1], "Jamie");
+    await user.click(within(dialog).getByRole("button", { name: /save/i }));
+
+    expect(toastError).toHaveBeenCalledWith(
+      "Please fill in all required fields",
+      expect.objectContaining({
+        description: expect.stringContaining("Second parent's full name"),
+      }),
+    );
+    expect(updateStudentAction).not.toHaveBeenCalled();
   });
 
   it("surfaces a failed update as a toast error and keeps the dialog open", async () => {
@@ -189,9 +259,13 @@ describe("TeacherDashboard student detail - edit", () => {
       gradeLevel: "10",
       email: "maya@example.com",
       phone: "",
+      parentFirstName: "Jordan",
+      parentLastName: "Carter",
       parentName: "Jordan Carter",
       parentEmail: "parent@example.com",
       parentPhone: "(555) 123-4567",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
@@ -205,7 +279,7 @@ describe("TeacherDashboard student detail - edit", () => {
     await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
 
     const dialog = screen.getByRole("dialog");
-    const lastNameInput = within(dialog).getByLabelText(/last name/i);
+    const lastNameInput = within(dialog).getByLabelText(/^last name/i);
     await user.clear(lastNameInput);
     await user.type(lastNameInput, "Carterson");
 
@@ -232,9 +306,13 @@ describe("TeacherDashboard student detail - edit", () => {
     gradeLevel: "10",
     email: "maya@example.com",
     phone: "",
+    parentFirstName: "Jordan",
+    parentLastName: "Carter",
     parentName: "Jordan Carter",
     parentEmail: "parent@example.com",
     parentPhone: "(555) 123-4567",
+    parentTwoFirstName: "",
+    parentTwoLastName: "",
     parentTwoName: "",
     parentTwoEmail: "",
     parentTwoPhone: "",
@@ -352,9 +430,13 @@ describe("TeacherDashboard student detail - edit", () => {
       gradeLevel: "10",
       email: "maya@example.com",
       phone: "(555) 987-6543",
+      parentFirstName: "Jordan",
+      parentLastName: "Carter",
       parentName: "Jordan Carter",
       parentEmail: "parent@example.com",
       parentPhone: "(555) 123-4567",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
@@ -396,9 +478,13 @@ describe("TeacherDashboard student detail - edit", () => {
       gradeLevel: "10",
       email: "maya@example.com",
       phone: "",
+      parentFirstName: "Jordan",
+      parentLastName: "Carter",
       parentName: "Jordan Carter",
       parentEmail: "parent@example.com",
       parentPhone: "(555) 123-4567",
+      parentTwoFirstName: "Jamie",
+      parentTwoLastName: "Carter",
       parentTwoName: "Jamie Carter",
       parentTwoEmail: "jamie@example.com",
       parentTwoPhone: "(555) 999-1111",
@@ -412,14 +498,19 @@ describe("TeacherDashboard student detail - edit", () => {
     await user.click(screen.getByRole("button", { name: /^\s*edit\s*$/i }));
 
     const dialog = screen.getByRole("dialog");
-    expect(
-      within(dialog).queryByLabelText(/^name$/i),
-    ).not.toBeInTheDocument();
+    // Only the student's own "First name" until the second parent is added.
+    expect(within(dialog).getAllByLabelText(/^first name/i)).toHaveLength(1);
 
     await user.click(
       within(dialog).getByRole("button", { name: /add second parent/i }),
     );
-    await user.type(within(dialog).getByLabelText(/^name$/i), "Jamie Carter");
+    // Same bare labels as the student's own name fields; the second parent's
+    // render after them.
+    const firstNameInputs = within(dialog).getAllByLabelText(/^first name/i);
+    const lastNameInputs = within(dialog).getAllByLabelText(/^last name/i);
+    expect(firstNameInputs).toHaveLength(2);
+    await user.type(firstNameInputs[1], "Jamie");
+    await user.type(lastNameInputs[1], "Carter");
     // "Email" is ambiguous - the student's own email field uses the same
     // bare label as the second parent's. The second parent's fields render
     // after it in the form, so it's the second match.
@@ -440,7 +531,8 @@ describe("TeacherDashboard student detail - edit", () => {
       expect(updateStudentAction).toHaveBeenCalledWith(
         expect.objectContaining({
           studentId: "student-1",
-          parentTwoName: "Jamie Carter",
+          parentTwoFirstName: "Jamie",
+          parentTwoLastName: "Carter",
           parentTwoEmail: "jamie@example.com",
           parentTwoPhone: "(555) 999-1111",
           tuitionAmount: "450",
@@ -460,9 +552,13 @@ describe("TeacherDashboard student detail - edit", () => {
       gradeLevel: "10",
       email: "maya@example.com",
       phone: "",
+      parentFirstName: "Jordan",
+      parentLastName: "Carter-Smith",
       parentName: "Jordan Carter-Smith",
       parentEmail: "parent@example.com",
       parentPhone: "(555) 123-4567",
+      parentTwoFirstName: "",
+      parentTwoLastName: "",
       parentTwoName: "",
       parentTwoEmail: "",
       parentTwoPhone: "",
@@ -480,9 +576,9 @@ describe("TeacherDashboard student detail - edit", () => {
       within(dialog).getByText(/shared with 1 other sibling/i),
     ).toBeInTheDocument();
 
-    const parentNameInput = within(dialog).getByLabelText(/parent name/i);
-    await user.clear(parentNameInput);
-    await user.type(parentNameInput, "Jordan Carter-Smith");
+    const parentLastNameInput = within(dialog).getByLabelText(/parent last name/i);
+    await user.clear(parentLastNameInput);
+    await user.type(parentLastNameInput, "Carter-Smith");
     await user.click(within(dialog).getByRole("button", { name: /save/i }));
 
     await waitFor(() => {
