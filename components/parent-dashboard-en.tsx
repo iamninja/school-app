@@ -361,7 +361,16 @@ function ReceiptHistoryRow({
             locale: enUS,
           })}
           {" · "}
-          Doesn&apos;t affect the balance
+          {receipt.voided_at ? (
+            <span className="font-medium text-destructive">
+              Voided{" "}
+              {format(new Date(receipt.voided_at), "MMM d, yyyy", {
+                locale: enUS,
+              })}
+            </span>
+          ) : (
+            "Doesn't affect the balance"
+          )}
         </p>
       </div>
       <div className="flex items-center gap-2">
@@ -375,7 +384,9 @@ function ReceiptHistoryRow({
         >
           <FileTextIcon className="size-4" aria-hidden="true" />
         </Button>
-        <span>{formatEuro(receipt.total_amount)}</span>
+        <span className={receipt.voided_at ? "line-through" : undefined}>
+          {formatEuro(receipt.total_amount)}
+        </span>
       </div>
     </div>
   );
