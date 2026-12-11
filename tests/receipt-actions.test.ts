@@ -4,8 +4,8 @@ import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
 import {
   createReceiptAction,
-  deleteReceiptAction,
   submitReceiptToMyDataAction,
+  undoLatestReceiptAction,
   verifyReceiptWithMyDataAction,
 } from "@/app/protected/teacher/receipt-actions";
 import { createMockSupabaseClient } from "./support/mock-supabase";
@@ -21,6 +21,7 @@ vi.mock("@/lib/auth/require-teacher", () => ({
 vi.mock("@/lib/mydata/client", () => ({
   assertMyDataProductionAllowed: vi.fn(),
   assertOnlinePaymentMyDataProductionAllowed: vi.fn(),
+  cancelInvoice: vi.fn(),
   getActiveMyDataEnvironment: vi.fn(),
   sendInvoiceXml: vi.fn(),
   verifyReceiptMark: vi.fn(),
@@ -377,40 +378,48 @@ describe("createReceiptAction", () => {
   });
 });
 
-describe("deleteReceiptAction", () => {
+describe("undoLatestReceiptAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(requireTeacher).mockResolvedValue(undefined);
   });
 
-  it("deletes a receipt that was never sent to myDATA", async () => {
-    vi.mocked(createClient).mockResolvedValue(
-      createMockSupabaseClient({
-        receipts: [
-          { data: { id: "receipt-1", mydata_status: "not_submitted" }, error: null },
-          { data: null, error: null },
-        ],
-      }) as never,
-    );
+  it("deletes through undo_latest_receipt, never a direct delete", async () => {
+    const client = createMockSupabaseClient({});
+    vi.mocked(createClient).mockResolvedValue(client as never);
 
-    await expect(deleteReceiptAction("receipt-1")).resolves.toBeUndefined();
+    await expect(undoLatestReceiptAction("receipt-1")).resolves.toBeUndefined();
+    expect(client.rpc).toHaveBeenCalledWith("undo_latest_receipt", {
+      p_receipt_id: "receipt-1",
+    });
+    expect(client.from).not.toHaveBeenCalledWith("receipts");
   });
 
-  it("refuses to delete a receipt already transmitted to myDATA", async () => {
-    // Local deletion would leave the books disagreeing with AADE - it has
-    // to be cancelled through them instead.
+  it("passes the database's refusal on as a plain message", async () => {
     vi.mocked(createClient).mockResolvedValue(
-      createMockSupabaseClient({
-        receipts: {
-          data: { id: "receipt-1", mydata_status: "submitted" },
-          error: null,
+      createMockSupabaseClient({}, { id: "teacher-1" }, {
+        data: null,
+        error: {
+          message:
+            "Only the latest receipt of a series can be deleted. Void this one instead.",
         },
       }) as never,
     );
 
-    await expect(deleteReceiptAction("receipt-1")).rejects.toThrow(
-      /cancelled through AADE/i,
+    const promise = undoLatestReceiptAction("receipt-1");
+    await expect(promise).rejects.toBeInstanceOf(ExpectedError);
+    await expect(promise).rejects.toThrow(/void this one instead/i);
+  });
+
+  it("checks the teacher first", async () => {
+    vi.mocked(requireTeacher).mockRejectedValue(new Error("Not a teacher"));
+    const client = createMockSupabaseClient({});
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(undoLatestReceiptAction("receipt-1")).rejects.toThrow(
+      /not a teacher/i,
     );
+    expect(client.rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -969,5 +978,28 @@ describe("verifyReceiptWithMyDataAction", () => {
       ([t]) => t === "receipts",
     );
     expect(receiptCalls).toHaveLength(1);
+  });
+});
+
+describe("submitReceiptToMyDataAction on a voided receipt", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireTeacher).mockResolvedValue(undefined);
+  });
+
+  it("refuses to send it", async () => {
+    vi.mocked(createClient).mockResolvedValue(
+      createMockSupabaseClient({
+        receipts: {
+          data: { ...receiptRow, voided_at: "2026-12-11T10:00:00Z", void_reason: "λάθος" },
+          error: null,
+        },
+        receipt_line_items: { data: [], error: null },
+      }) as never,
+    );
+
+    await expect(submitReceiptToMyDataAction("receipt-1")).rejects.toThrow(
+      /voided/i,
+    );
   });
 });

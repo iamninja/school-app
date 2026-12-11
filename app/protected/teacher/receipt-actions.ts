@@ -11,6 +11,7 @@ import { notifyAfterResponse } from "@/lib/push/hooks";
 import { verifyReceiptMark } from "@/lib/mydata/client";
 import { submitReceiptToMyData } from "@/lib/mydata/submit-receipt";
 import { RECEIPT_COLUMNS, attachLineItems } from "@/lib/receipts";
+import { voidReceipt } from "@/lib/receipts-void";
 import {
   CASH_LIMIT_MESSAGE,
   CASH_PAYMENT_CODE,
@@ -392,54 +393,35 @@ export async function verifyReceiptWithMyDataAction(
 }
 
 /**
- * Deletes a receipt outright. Deliberately not offered in the UI once a
- * receipt has been transmitted to myDATA - at that point it has to be
- * cancelled through AADE, not erased locally, or the books disagree.
+ * Voids a receipt: cancelled and kept, never deleted. A receipt filed with
+ * myDATA is cancelled there first; if AADE refuses, nothing changes. See
+ * lib/receipts-void.ts.
  */
-export async function deleteReceiptAction(receiptId: string): Promise<void> {
+export async function voidReceiptAction(
+  receiptId: string,
+  reason: string,
+): Promise<Receipt> {
+  const supabase = await requireTeacherSession();
+  return voidReceipt(supabase, receiptId, reason);
+}
+
+/**
+ * Deletes the latest receipt of its series and gives its number back - the
+ * only delete there is. Allowed only while the receipt never left the app
+ * (no myDATA attempt, not emailed, not from an online payment);
+ * undo_latest_receipt() checks all of it under a lock on the number
+ * counter, so the sequence stays unbroken. Anything else is voided.
+ */
+export async function undoLatestReceiptAction(
+  receiptId: string,
+): Promise<void> {
   const supabase = await requireTeacherSession();
 
-  const { data: receipt, error: fetchError } = await supabase
-    .from("receipts")
-    .select(
-      "id, mydata_status, family_id, receipt_number, covers_period_start",
-    )
-    .eq("id", receiptId)
-    .single();
-
-  if (fetchError || !receipt) {
-    throw new Error("Receipt not found");
-  }
-
-  // Deleting the receipt that opened a multi-month deal would drop its
-  // discount and future charges while later instalment receipts stay,
-  // leaving the family in credit.
-  if (receipt.covers_period_start && receipt.family_id) {
-    const { count } = await supabase
-      .from("receipts")
-      .select("id", { count: "exact", head: true })
-      .eq("family_id", receipt.family_id)
-      .gt("receipt_number", receipt.receipt_number);
-
-    if ((count ?? 0) > 0) {
-      throw new ExpectedError(
-        "This receipt opened a multi-month deal and later receipts exist for the family. Delete those first.",
-      );
-    }
-  }
-
-  if (receipt.mydata_status === "submitted") {
-    throw new ExpectedError(
-      "This receipt has already been sent to myDATA and can't be deleted - it has to be cancelled through AADE instead.",
-    );
-  }
-
-  const { error } = await supabase
-    .from("receipts")
-    .delete()
-    .eq("id", receiptId);
+  const { error } = await supabase.rpc("undo_latest_receipt", {
+    p_receipt_id: receiptId,
+  });
 
   if (error) {
-    throw error;
+    throw new ExpectedError(error.message);
   }
 }
