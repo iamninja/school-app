@@ -7,7 +7,8 @@ import * as receiptActions from "@/app/protected/teacher/receipt-actions";
 
 vi.mock("@/app/protected/teacher/receipt-actions", () => ({
   createReceiptAction: vi.fn(),
-  deleteReceiptAction: vi.fn(),
+  undoLatestReceiptAction: vi.fn(),
+  voidReceiptAction: vi.fn(),
   listReceiptsAction: vi.fn(),
   submitReceiptToMyDataAction: vi.fn(),
   verifyReceiptWithMyDataAction: vi.fn(),
@@ -562,10 +563,10 @@ describe("TeacherReceipts", () => {
     expect(screen.getByText(/άρθρο 22 του Κώδικα ΦΠΑ/)).toBeInTheDocument();
   });
 
-  it("deletes a receipt after confirming, and does nothing when cancelled", async () => {
+  it("undoes the latest unsent receipt after confirming, and does nothing when cancelled", async () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
-    vi.mocked(receiptActions.deleteReceiptAction).mockResolvedValue(undefined);
+    vi.mocked(receiptActions.undoLatestReceiptAction).mockResolvedValue(undefined);
 
     render(
       <TeacherReceipts
@@ -576,14 +577,15 @@ describe("TeacherReceipts", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /delete receipt/i }));
-    expect(receiptActions.deleteReceiptAction).not.toHaveBeenCalled();
+    expect(receiptActions.undoLatestReceiptAction).not.toHaveBeenCalled();
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/reused/));
     expect(screen.getByText(/Α-1 · Γιώργος Παπαδόπουλος/)).toBeInTheDocument();
 
     confirmSpy.mockReturnValue(true);
     await user.click(screen.getByRole("button", { name: /delete receipt/i }));
 
     await waitFor(() => {
-      expect(receiptActions.deleteReceiptAction).toHaveBeenCalledWith(
+      expect(receiptActions.undoLatestReceiptAction).toHaveBeenCalledWith(
         "receipt-1",
       );
     });
@@ -592,6 +594,138 @@ describe("TeacherReceipts", () => {
     ).not.toBeInTheDocument();
 
     confirmSpy.mockRestore();
+  });
+
+  it("offers delete only on the latest never-sent receipt; the rest can only be voided", () => {
+    const older = { ...existingReceipt };
+    const newestSent = {
+      ...existingReceipt,
+      id: "receipt-2",
+      receipt_number: 2,
+      mydata_status: "submitted" as const,
+      mydata_mark: "400001",
+      mydata_environment: "sandbox" as const,
+    };
+
+    render(
+      <TeacherReceipts
+        initialReceipts={[newestSent, older]}
+        families={families}
+        business={business}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /delete receipt/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /void receipt Α-1/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /void receipt Α-2/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("voids a receipt only with a reason, warns about myDATA, and marks it voided", async () => {
+    const user = userEvent.setup();
+    const sent = {
+      ...existingReceipt,
+      mydata_status: "submitted" as const,
+      mydata_mark: "400001",
+      mydata_environment: "sandbox" as const,
+    };
+    vi.mocked(receiptActions.voidReceiptAction).mockResolvedValue({
+      ...sent,
+      voided_at: "2026-12-11T10:00:00Z",
+      void_reason: "Λάθος ποσό",
+      mydata_cancellation_mark: "900001",
+    });
+
+    render(
+      <TeacherReceipts
+        initialReceipts={[sent]}
+        families={families}
+        business={business}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /void receipt Α-1/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/can't be undone/i)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/also be cancelled in myDATA \(sandbox\)/i),
+    ).toBeInTheDocument();
+    const submit = within(dialog).getByRole("button", { name: /^void receipt$/i });
+    expect(submit).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText(/reason/i), "Λάθος ποσό");
+    await user.click(submit);
+
+    await waitFor(() => {
+      expect(receiptActions.voidReceiptAction).toHaveBeenCalledWith(
+        "receipt-1",
+        "Λάθος ποσό",
+      );
+    });
+    expect(await screen.findByText(/^Voided/)).toBeInTheDocument();
+    // A voided receipt can't be sent again and can't be voided twice.
+    expect(
+      screen.queryByRole("button", { name: /send to production|send to mydata/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /void receipt Α-1/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /corrected receipt/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("prints «ΑΚΥΡΩΜΕΝΗ» with the reason and cancellation MARK on a voided receipt", async () => {
+    const user = userEvent.setup();
+    render(
+      <TeacherReceipts
+        initialReceipts={[
+          {
+            ...existingReceipt,
+            voided_at: "2026-12-11T10:00:00Z",
+            void_reason: "Λάθος ποσό",
+            mydata_cancellation_mark: "900001",
+          },
+        ]}
+        families={families}
+        business={business}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^view$/i }));
+    const band = screen.getByTestId("receipt-voided-band");
+    expect(band).toHaveTextContent("ΑΚΥΡΩΜΕΝΗ");
+    expect(band).toHaveTextContent("Λάθος ποσό");
+    expect(band).toHaveTextContent("900001");
+  });
+
+  it("starts a corrected receipt prefilled from a voided one", async () => {
+    const user = userEvent.setup();
+    render(
+      <TeacherReceipts
+        initialReceipts={[
+          {
+            ...existingReceipt,
+            voided_at: "2026-12-11T10:00:00Z",
+            void_reason: "Λάθος ποσό",
+          },
+        ]}
+        families={families}
+        business={business}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /corrected receipt/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("New receipt")).toBeInTheDocument();
+    expect(
+      within(dialog).getByDisplayValue("Γιώργος Παπαδόπουλος"),
+    ).toBeInTheDocument();
   });
 
   it("sends an unsent receipt to myDATA and shows the MARK", async () => {

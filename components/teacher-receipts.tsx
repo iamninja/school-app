@@ -14,6 +14,8 @@ import * as React from "react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
+  BanIcon,
+  CopyPlusIcon,
   EyeIcon,
   PlusIcon,
   PrinterIcon,
@@ -25,10 +27,11 @@ import {
 
 import {
   createReceiptAction,
-  deleteReceiptAction,
   previewReceiptCoverageAction,
   submitReceiptToMyDataAction,
+  undoLatestReceiptAction,
   verifyReceiptWithMyDataAction,
+  voidReceiptAction,
 } from "@/app/protected/teacher/receipt-actions";
 import { AddressFields } from "@/components/address-fields";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +51,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { ReceiptDocument } from "@/components/receipt-document";
 import { formatEuro } from "@/lib/format-currency";
 import { formatPeriodLabel } from "@/lib/billing/school-year";
@@ -110,6 +114,9 @@ export function TeacherReceipts({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [viewing, setViewing] = React.useState<Receipt | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = React.useState<Receipt | null>(null);
+  const [voidReason, setVoidReason] = React.useState("");
+  const [isVoiding, setIsVoiding] = React.useState(false);
   const [submittingId, setSubmittingId] = React.useState<string | null>(null);
   const [verifyingId, setVerifyingId] = React.useState<string | null>(null);
 
@@ -183,6 +190,7 @@ export function TeacherReceipts({
           .filter(
             (receipt) =>
               receipt.family_id === familyId &&
+              !receipt.voided_at &&
               receipt.issue_date === issueDate &&
               receipt.payment_method === CASH_PAYMENT_CODE,
           )
@@ -443,17 +451,39 @@ export function TeacherReceipts({
     }
   };
 
-  const handleDelete = async (receipt: Receipt) => {
+  // The newest number of each series: only that receipt can be undone
+  // (deleted with its number given back) - see undo_latest_receipt().
+  const latestBySeries = React.useMemo(() => {
+    const latest = new Map<string, number>();
+    for (const receipt of receipts) {
+      latest.set(
+        receipt.series,
+        Math.max(latest.get(receipt.series) ?? 0, receipt.receipt_number),
+      );
+    }
+    return latest;
+  }, [receipts]);
+
+  // Mirrors the server's checks (minus the online-payment one, which the
+  // server still enforces) so the button only shows where it can work.
+  const canUndo = (receipt: Receipt) =>
+    !receipt.voided_at &&
+    receipt.mydata_status === "not_submitted" &&
+    !receipt.mydata_mark &&
+    !receipt.emailed_at &&
+    latestBySeries.get(receipt.series) === receipt.receipt_number;
+
+  const handleUndo = async (receipt: Receipt) => {
     if (
       !window.confirm(
-        `Delete receipt ${receipt.series}-${receipt.receipt_number}? The number won't be reused, so the sequence will show a gap.`,
+        `Delete receipt ${receipt.series}-${receipt.receipt_number}? It's the latest receipt and was never sent anywhere, so its number will be reused by the next receipt.`,
       )
     ) {
       return;
     }
     setDeletingId(receipt.id);
     try {
-      await deleteReceiptAction(receipt.id);
+      await undoLatestReceiptAction(receipt.id);
       setReceipts((prev) => prev.filter((item) => item.id !== receipt.id));
       if (viewing?.id === receipt.id) {
         setViewing(null);
@@ -468,6 +498,143 @@ export function TeacherReceipts({
     }
   };
 
+  const openVoid = (receipt: Receipt) => {
+    setVoidReason("");
+    setVoidTarget(receipt);
+  };
+
+  const handleVoid = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!voidTarget) return;
+    if (!voidReason.trim()) {
+      toast.error("Give a reason for voiding the receipt");
+      return;
+    }
+    setIsVoiding(true);
+    try {
+      const updated = await voidReceiptAction(voidTarget.id, voidReason);
+      setReceipts((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      if (viewing?.id === updated.id) {
+        setViewing(updated);
+      }
+      setVoidTarget(null);
+      toast.success(
+        `Receipt ${updated.series}-${updated.receipt_number} voided`,
+        {
+          description: updated.mydata_cancellation_mark
+            ? `Cancelled in myDATA — cancellation MARK ${updated.mydata_cancellation_mark}`
+            : undefined,
+        },
+      );
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Failed to void receipt"));
+    } finally {
+      setIsVoiding(false);
+    }
+  };
+
+  // Opens New receipt filled in from a voided one; the corrected receipt
+  // gets the next number. Covered months are not carried over: the teacher
+  // re-enters them, since voiding already changed the family's ledger.
+  const startCorrectedReceipt = (receipt: Receipt) => {
+    resetForm();
+    if (
+      receipt.family_id &&
+      families.some((family) => family.id === receipt.family_id)
+    ) {
+      handleSelectFamily(receipt.family_id);
+    } else if (receipt.recipient_address) {
+      const initial = addressFormFrom(null, receipt.recipient_address);
+      setRecipientAddress(initial.value);
+      setAddressSplitFrom(initial.fromLegacy ? receipt.recipient_address : null);
+    }
+    setRecipientName(receipt.recipient_name);
+    setRecipientAfm(receipt.recipient_afm ?? "");
+    setPaymentMethod(receipt.payment_method);
+    setCountsTowardBalance(receipt.counts_toward_balance);
+    setNotes(receipt.notes ?? "");
+    setLines(
+      receipt.lineItems.length > 0
+        ? receipt.lineItems.map((item) => ({
+            description: item.description,
+            amount: String(item.amount),
+          }))
+        : [blankLine()],
+    );
+    setViewing(null);
+    setIsCreateOpen(true);
+  };
+
+  const voidDialog = (
+    <Dialog
+      open={voidTarget !== null}
+      onOpenChange={(open) => {
+        if (!open && !isVoiding) setVoidTarget(null);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            Void receipt {voidTarget?.series}-{voidTarget?.receipt_number}
+          </DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleVoid} className="space-y-4">
+          <div className="space-y-2 text-sm">
+            <p>
+              <strong>This can&apos;t be undone.</strong> The receipt keeps its
+              number and stays on record marked «Ακυρωμένη». It stops counting
+              toward the family&apos;s balance, so the amount is owed again.
+            </p>
+            {voidTarget?.mydata_status === "submitted" &&
+              voidTarget.mydata_mark && (
+                <p>
+                  It will also be cancelled in myDATA
+                  {voidTarget.mydata_environment === "sandbox"
+                    ? " (sandbox)"
+                    : " (production)"}
+                  . If AADE refuses the cancellation, the receipt stays as it
+                  is.
+                </p>
+              )}
+            <p className="text-muted-foreground">
+              To correct it, issue a new receipt afterwards.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="void-reason">Reason</Label>
+            <Textarea
+              id="void-reason"
+              value={voidReason}
+              maxLength={500}
+              required
+              placeholder="e.g. wrong amount, issued to the wrong family"
+              onChange={(event) => setVoidReason(event.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isVoiding}
+              onClick={() => setVoidTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={isVoiding || !voidReason.trim()}
+            >
+              {isVoiding ? "Voiding..." : "Void receipt"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+
   if (viewing) {
     return (
       <div className="space-y-4">
@@ -479,8 +646,27 @@ export function TeacherReceipts({
           <Button size="sm" onClick={() => window.print()}>
             <PrinterIcon className="mr-1 h-3.5 w-3.5" /> Print / Save as PDF
           </Button>
+          {viewing.voided_at ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => startCorrectedReceipt(viewing)}
+            >
+              <CopyPlusIcon className="mr-1 h-3.5 w-3.5" /> Issue corrected
+              receipt
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => openVoid(viewing)}
+            >
+              <BanIcon className="mr-1 h-3.5 w-3.5" /> Void
+            </Button>
+          )}
         </div>
         <ReceiptDocument receipt={viewing} business={business} />
+        {voidDialog}
       </div>
     );
   }
@@ -516,7 +702,7 @@ export function TeacherReceipts({
               {receipts.map((receipt) => (
                 <div
                   key={receipt.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-md border p-3${receipt.voided_at ? " bg-muted/40" : ""}`}
                 >
                   <button
                     type="button"
@@ -529,11 +715,21 @@ export function TeacherReceipts({
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {format(new Date(receipt.issue_date), "d MMM yyyy")} ·{" "}
-                      {formatAmount(receipt.total_amount)}
+                      <span className={receipt.voided_at ? "line-through" : undefined}>
+                        {formatAmount(receipt.total_amount)}
+                      </span>
                     </p>
                   </button>
                   <div className="flex items-center gap-2">
-                    {!receipt.counts_toward_balance && (
+                    {receipt.voided_at && (
+                      <Badge
+                        variant="destructive"
+                        title={`Voided ${format(new Date(receipt.voided_at), "d MMM yyyy")}${receipt.void_reason ? ` — ${receipt.void_reason}` : ""}${receipt.mydata_cancellation_mark ? ` · cancellation MARK ${receipt.mydata_cancellation_mark}` : ""}`}
+                      >
+                        Voided {format(new Date(receipt.voided_at), "d MMM yyyy")}
+                      </Badge>
+                    )}
+                    {!receipt.voided_at && !receipt.counts_toward_balance && (
                       <Badge variant="outline">Not counted toward balance</Badge>
                     )}
                     {receipt.mydata_status === "submitted" ? (
@@ -568,10 +764,11 @@ export function TeacherReceipts({
                         receipt that's only ever been sandbox-submitted still
                         needs a real path to production - only a production
                         MARK should hide this button. */}
-                    {!(
-                      receipt.mydata_status === "submitted" &&
-                      receipt.mydata_environment === "production"
-                    ) && (
+                    {!receipt.voided_at &&
+                      !(
+                        receipt.mydata_status === "submitted" &&
+                        receipt.mydata_environment === "production"
+                      ) && (
                       <Button
                         type="button"
                         variant="outline"
@@ -625,16 +822,41 @@ export function TeacherReceipts({
                     >
                       <PrinterIcon className="mr-1 h-3.5 w-3.5" /> Print
                     </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={deletingId === receipt.id}
-                      aria-label={`Delete receipt ${receipt.series}-${receipt.receipt_number}`}
-                      onClick={() => void handleDelete(receipt)}
-                    >
-                      <Trash2Icon className="h-3.5 w-3.5" />
-                    </Button>
+                    {receipt.voided_at ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => startCorrectedReceipt(receipt)}
+                      >
+                        <CopyPlusIcon className="mr-1 h-3.5 w-3.5" /> Corrected
+                        receipt
+                      </Button>
+                    ) : canUndo(receipt) ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={deletingId === receipt.id}
+                        aria-label={`Delete receipt ${receipt.series}-${receipt.receipt_number}`}
+                        title="Latest receipt, never sent: delete it and reuse its number"
+                        onClick={() => void handleUndo(receipt)}
+                      >
+                        <Trash2Icon className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : null}
+                    {!receipt.voided_at && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Void receipt ${receipt.series}-${receipt.receipt_number}`}
+                        title="Void: cancel and keep the receipt"
+                        onClick={() => openVoid(receipt)}
+                      >
+                        <BanIcon className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -642,6 +864,8 @@ export function TeacherReceipts({
           )}
         </CardContent>
       </Card>
+
+      {voidDialog}
 
       <Dialog
         open={isCreateOpen}

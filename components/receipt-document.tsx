@@ -71,6 +71,26 @@ export function ReceiptDocument({
         </div>
       )}
 
+      {/* A voided receipt keeps its number and stays on record; the band
+          makes sure a print of it can't pass for a valid one. */}
+      {receipt.voided_at && (
+        <div
+          data-testid="receipt-voided-band"
+          className="mb-3 border-2 border-red-700 px-2 py-1 text-center text-red-700 print:text-black print:border-black"
+        >
+          <p className="text-[12px] font-bold tracking-[0.2em]">ΑΚΥΡΩΜΕΝΗ</p>
+          <p className="text-[10px]">
+            {format(new Date(receipt.voided_at), "d MMMM yyyy", { locale: el })}
+            {receipt.void_reason ? ` — ${receipt.void_reason}` : ""}
+          </p>
+          {receipt.mydata_cancellation_mark && (
+            <p className="text-[10px]">
+              ΜΑΡΚ ακύρωσης: {receipt.mydata_cancellation_mark}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="border-b-2 border-brand pb-3">
         {/* Top row: logo left, title right. The business details sit in
             their own block below, NOT inside the logo's column: a long

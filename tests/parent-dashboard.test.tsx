@@ -628,6 +628,27 @@ describe("ParentDashboard", () => {
     expect(screen.getByText(/δεν επηρεάζει το υπόλοιπο/i)).toBeInTheDocument();
   });
 
+  it("shows a voided receipt as «Ακυρωμένη» with its amount struck through", () => {
+    render(
+      <ParentDashboard
+        {...baseProps}
+        balance={{ ...baseProps.balance, amount: 80, recentTransactions: [] }}
+        receipts={[
+          makeReceipt({
+            id: "receipt-voided",
+            total_amount: 80,
+            voided_at: "2026-12-11T10:00:00Z",
+            void_reason: "Λάθος ποσό",
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Απόδειξη Α1")).toBeInTheDocument();
+    expect(screen.getByText(/ακυρωμένη/i)).toBeInTheDocument();
+    expect(screen.queryByText(/δεν επηρεάζει το υπόλοιπο/i)).not.toBeInTheDocument();
+  });
+
   it("still shows a normal (counted) receipt's linked transaction as before", () => {
     render(
       <ParentDashboard

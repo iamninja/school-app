@@ -5,7 +5,8 @@ import { TeacherReceipts } from "@/components/teacher-receipts";
 
 vi.mock("@/app/protected/teacher/receipt-actions", () => ({
   createReceiptAction: vi.fn(),
-  deleteReceiptAction: vi.fn(),
+  undoLatestReceiptAction: vi.fn(),
+  voidReceiptAction: vi.fn(),
   listReceiptsAction: vi.fn(),
   previewReceiptCoverageAction: vi.fn(),
   submitReceiptToMyDataAction: vi.fn(),

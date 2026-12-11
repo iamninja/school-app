@@ -371,7 +371,14 @@ function ReceiptHistoryRow({
         <p className="text-xs text-muted-foreground">
           {format(new Date(receipt.created_at), "d MMM yyyy", { locale: el })}
           {" · "}
-          Δεν επηρεάζει το υπόλοιπο
+          {receipt.voided_at ? (
+            <span className="font-medium text-destructive">
+              Ακυρωμένη{" "}
+              {format(new Date(receipt.voided_at), "d MMM yyyy", { locale: el })}
+            </span>
+          ) : (
+            "Δεν επηρεάζει το υπόλοιπο"
+          )}
         </p>
       </div>
       <div className="flex items-center gap-2">
@@ -385,7 +392,9 @@ function ReceiptHistoryRow({
         >
           <FileTextIcon className="size-4" aria-hidden="true" />
         </Button>
-        <span>{formatEuro(receipt.total_amount)}</span>
+        <span className={receipt.voided_at ? "line-through" : undefined}>
+          {formatEuro(receipt.total_amount)}
+        </span>
       </div>
     </div>
   );
