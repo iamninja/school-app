@@ -10,9 +10,17 @@ import {
 import "./globals.css";
 import "katex/dist/katex.min.css";
 
-const defaultUrl = process.env.VERCEL_URL
-  ? `https://${process.env.VERCEL_URL}`
-  : "http://localhost:3000";
+// Base for the absolute URLs in metadata (og:image, twitter:image...).
+// Production uses the real domain: VERCEL_URL there is the per-deployment
+// *.vercel.app address, so shared links would show that instead. Previews
+// keep their own deployment URL, so their images exist and match the code.
+const SITE_URL = "https://www.modusmath.gr";
+const defaultUrl =
+  process.env.VERCEL_ENV === "production"
+    ? SITE_URL
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(defaultUrl),
