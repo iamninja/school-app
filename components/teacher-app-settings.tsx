@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getErrorMessage } from "@/lib/expected-error";
+import { SITE_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import {
   BODY_MAX_LENGTH,
@@ -611,7 +612,7 @@ function AnnouncementsCard({
 // ---------------------------------------------------------------------------
 
 const INSTALL_TEXT = `Εγκαταστήστε την εφαρμογή Modus στο κινητό σας:
-https://www.modusmath.gr/start
+${SITE_URL}/start
 
 Android (Chrome): ανοίξτε τον σύνδεσμο, συνδεθείτε και πατήστε «Εγκατάσταση» (ή μενού ⋮ → «Εγκατάσταση εφαρμογής»).
 iPhone (Safari): ανοίξτε τον σύνδεσμο, πατήστε Κοινοποίηση → «Προσθήκη στην οθόνη Αφετηρίας». Ανοίξτε την εφαρμογή από την αρχική οθόνη, συνδεθείτε και πατήστε «Ενεργοποίηση ειδοποιήσεων».`;

@@ -7,23 +7,12 @@ import {
   APP_BACKGROUND_COLOR,
   APP_BACKGROUND_COLOR_DARK,
 } from "@/lib/app-colors";
+import { metadataBaseUrl } from "@/lib/site";
 import "./globals.css";
 import "katex/dist/katex.min.css";
 
-// Base for the absolute URLs in metadata (og:image, twitter:image...).
-// Production uses the real domain: VERCEL_URL there is the per-deployment
-// *.vercel.app address, so shared links would show that instead. Previews
-// keep their own deployment URL, so their images exist and match the code.
-const SITE_URL = "https://www.modusmath.gr";
-const defaultUrl =
-  process.env.VERCEL_ENV === "production"
-    ? SITE_URL
-    : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : "http://localhost:3000";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(defaultUrl),
+  metadataBase: metadataBaseUrl(),
   title: "Modus — Φροντιστήριο Μαθηματικών | Καρδίτσα",
   description:
     "Φροντιστήριο Μαθηματικών Modus — Βάγιος Βλάχος. Ηρώων Πολυτεχνείου 3, 1ος όροφος, Καρδίτσα. Πρόγραμμα, παρουσίες και διαγωνίσματα στην πύλη του φροντιστηρίου.",
