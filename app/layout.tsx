@@ -7,15 +7,12 @@ import {
   APP_BACKGROUND_COLOR,
   APP_BACKGROUND_COLOR_DARK,
 } from "@/lib/app-colors";
+import { metadataBaseUrl } from "@/lib/site";
 import "./globals.css";
 import "katex/dist/katex.min.css";
 
-const defaultUrl = process.env.VERCEL_URL
-  ? `https://${process.env.VERCEL_URL}`
-  : "http://localhost:3000";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(defaultUrl),
+  metadataBase: metadataBaseUrl(),
   title: "Modus — Φροντιστήριο Μαθηματικών | Καρδίτσα",
   description:
     "Φροντιστήριο Μαθηματικών Modus — Βάγιος Βλάχος. Ηρώων Πολυτεχνείου 3, 1ος όροφος, Καρδίτσα. Πρόγραμμα, παρουσίες και διαγωνίσματα στην πύλη του φροντιστηρίου.",
