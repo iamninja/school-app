@@ -62,6 +62,7 @@ export default defineConfig({
       "tests/push-subscriptions.test.ts",
       "tests/mydata-expense-xml.test.ts",
       "tests/expense-mydata-actions.test.ts",
+      "tests/receipt-void.test.ts",
     ],
   },
   resolve: {

@@ -54,6 +54,10 @@ export async function submitReceiptToMyData(
     receiptRow as unknown as Omit<Receipt, "lineItems">,
   ]);
 
+  if (receipt.voided_at) {
+    throw new ExpectedError("This receipt is voided and can't be sent to myDATA");
+  }
+
   // A sandbox MARK has no legal standing with AADE - it's not a real
   // filing, just a test-system echo. Only a production MARK represents an
   // actual invoice on file, so only that should ever permanently block

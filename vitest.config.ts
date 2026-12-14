@@ -80,6 +80,7 @@ export default defineConfig({
       "tests/push-subscriptions.test.ts",
       "tests/mydata-expense-xml.test.ts",
       "tests/expense-mydata-actions.test.ts",
+      "tests/receipt-void.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same
     // jsdom environment and module graph (React/Radix/KaTeX etc.) instead of

@@ -716,6 +716,13 @@ export interface Receipt {
   covers_period_start?: string | null;
   covers_period_end?: string | null;
   covers_agreed_amount?: number | null;
+  // Voided (cancelled and kept): the number stays in the sequence, the
+  // receipt stops counting toward the balance. mydata_cancellation_mark is
+  // the MARK of the myDATA cancellation, next to the original mydata_mark.
+  // Optional for the same fixture reason as the covers_* fields.
+  voided_at?: string | null;
+  void_reason?: string | null;
+  mydata_cancellation_mark?: string | null;
   lineItems: ReceiptLineItem[];
 }
 
