@@ -18,7 +18,8 @@ export type LibraryChapter = { key: string; title: string; order: number; from: 
 
 /**
  * One section's numbered exercises, read from the PDF's anchors: exercise
- * 1.4.25 is section "1.4", n 25. `exercises` holds [n, page] pairs.
+ * 1.4.25 is section "1.4", n 25, and Β1.2.5 (in a book that prints its
+ * parts) is section "Β1.2", n 5. `exercises` holds [n, page] pairs.
  */
 export type ExerciseSection = {
   section: string;
@@ -29,7 +30,8 @@ export type ExerciseSection = {
 
 export const MAX_EXERCISE_SECTIONS = 1000;
 export const MAX_SECTION_EXERCISES = 1000;
-const SECTION_NUMBER = /^\d{1,3}(\.\d{1,3}){0,3}$/;
+// "1.4", or with the part letter a book prints first: "Β1.2".
+const SECTION_NUMBER = /^[Α-Ω]?\d{1,3}(\.\d{1,3}){0,3}$/u;
 
 export type SyncFile = {
   class_key: string;

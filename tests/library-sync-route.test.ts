@@ -298,6 +298,8 @@ describe("parseSyncRequest", () => {
       { section: "1.4", title: "Μονοτονία", page: 2, exercises: [[25, 3]], ...overrides },
     ];
     expect(() => parse([file({ exercises: section({ section: "1.4." }) })])).toThrow(/section/);
+    expect(() => parse([file({ exercises: section({ section: "B1.2" }) })])).toThrow(/section/);
+    expect(parse([file({ exercises: section({ section: "Β1.2" }) })]).files[0].exercises?.[0].section).toBe("Β1.2");
     expect(() => parse([file({ exercises: section({ exercises: [[25, 3], [25, 4]] }) })])).toThrow(/1\.4\.25 sent twice/);
     expect(() => parse([file({ exercises: section({ exercises: [[25, 9]] }) })])).toThrow(/exercises\[0\]\[1\]/);
     expect(() => parse([file({ exercises: section({ exercises: [] }) })])).toThrow(/1 to/);
