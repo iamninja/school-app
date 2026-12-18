@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarCheck, ClipboardCheck, LogOut, Monitor, MoreVertical, NotebookPen } from "lucide-react";
+import { CalendarCheck, ClipboardCheck, LibraryBig, LogOut, Monitor, MoreVertical, NotebookPen } from "lucide-react";
 
 import { ModusLogo } from "@/components/brand";
 import { SantaHat } from "@/components/christmas";
@@ -26,6 +26,7 @@ const NAV = [
   { href: "/teacher-app", label: "Today", icon: CalendarCheck },
   { href: "/teacher-app/homework", label: "Homework", icon: NotebookPen },
   { href: "/teacher-app/assessments", label: "Tests", icon: ClipboardCheck },
+  { href: "/teacher-app/library", label: "Library", icon: LibraryBig },
 ];
 
 /**
@@ -106,7 +107,7 @@ export function CompanionShell({
         aria-label="Teacher app"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
       >
-        <div className="mx-auto grid h-16 w-full max-w-md grid-cols-3">
+        <div className="mx-auto grid h-16 w-full max-w-md grid-cols-4">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = activeHref === href;
             return (
