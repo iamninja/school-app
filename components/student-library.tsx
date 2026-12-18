@@ -20,7 +20,7 @@ const TEXT: CatalogText = {
   sortTitle: "Αλφαβητικά",
   withSolutions: "Με λύσεις",
   count: (shown, total) => (shown === total ? `${total} αρχεία` : `${shown} από ${total} αρχεία`),
-  empty: "Δεν υπάρχουν ακόμα αρχεία για την τάξη σου..",
+  empty: "Δεν υπάρχουν ακόμα αρχεία για την τάξη σου.",
   noMatch: "Κανένα αρχείο δεν ταιριάζει.",
   reset: "Καθαρισμός φίλτρων",
   contents: "Περιεχόμενα",
