@@ -2,7 +2,8 @@
 
 Status: agreed 2026-12-17. Step 1 done (PR 134); step 2 done, the library is in
 the dev bucket and dev database (2026-12-18); step 3, the teacher's Library
-tab, done (PR 136); step 4, the student page, is in review.
+tab, done (PR 136); step 4, the student page, done (PR 137). All four steps
+are done: the library was uploaded to production on 2026-12-18.
 
 The library (`D:\Modus\library`, built by modus-tools) goes into the app: the
 teacher sees every file, a student sees only released files for their grade.
