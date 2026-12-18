@@ -12,6 +12,7 @@ export const TEACHER_SECTION_IDS = [
   "attendance",
   "quizzes",
   "practice",
+  "library",
   "assessments",
   "billing",
   "receipts",

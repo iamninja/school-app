@@ -18,6 +18,7 @@ import { format } from "date-fns";
 import {
   ArchiveIcon,
   Gamepad2Icon,
+  LibraryBigIcon,
   Building2Icon,
   CalendarDaysIcon,
   CalendarRangeIcon,
@@ -108,6 +109,7 @@ import { dayRoster, dragSource, hoursToPlace, type HoursToPlace } from "@/lib/cl
 import { TeacherSiteSettings } from "@/components/teacher-site-settings";
 import { TagOpenerProvider, type TagOpener } from "@/components/task-tags-ui";
 import { TeacherPractice } from "@/components/teacher-practice";
+import { TeacherLibrary } from "@/components/teacher-library";
 import { TeacherAssessments } from "@/components/teacher-assessments";
 import { AssessmentStatusBadge } from "@/components/assessment-status-badge";
 import {
@@ -205,6 +207,12 @@ const SECTIONS: readonly Section[] = [
     label: "Practice",
     description: "Question bank for practice rounds",
     icon: Gamepad2Icon,
+  },
+  {
+    value: "library",
+    label: "Library",
+    description: "Worksheets, tests and books; release them to students",
+    icon: LibraryBigIcon,
   },
   {
     value: "assessments",
@@ -4804,6 +4812,12 @@ export function TeacherDashboard({
 
         <TabsContent value="practice" className="mt-0">
           <TeacherPractice />
+        </TabsContent>
+
+        <TabsContent value="library" className="mt-0">
+          <TeacherLibrary
+            classesWithoutGrade={activeClasses.filter((c) => !c.grade).map((c) => c.name)}
+          />
         </TabsContent>
 
         <TabsContent value="assessments" className="mt-0">

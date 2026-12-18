@@ -53,6 +53,23 @@ export async function signLibraryObjectUrl(
   return signed.url;
 }
 
+/**
+ * A GET URL for a thumbnail, signed as of the start of the hour and valid
+ * for two, so it's the same URL for the whole hour and the browser can
+ * cache the image between visits (the object says max-age=3600).
+ */
+export async function signLibraryThumbUrl(key: string, now: Date = new Date()): Promise<string | null> {
+  const bucket = r2();
+  if (!bucket) return null;
+  const hour = new Date(now);
+  hour.setUTCMinutes(0, 0, 0);
+  const url = objectUrl(bucket, key);
+  url.searchParams.set("X-Amz-Expires", String(2 * 60 * 60));
+  const datetime = hour.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const signed = await bucket.client.sign(url.toString(), { method: "GET", aws: { signQuery: true, datetime } });
+  return signed.url;
+}
+
 export type SignedUpload = { url: string; headers: Record<string, string> };
 
 /**

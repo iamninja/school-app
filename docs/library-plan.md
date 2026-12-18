@@ -1,7 +1,8 @@
 # Modus library: plan
 
 Status: agreed 2026-12-17. Step 1 done (PR 134); step 2 done, the library is in
-the dev bucket and dev database (2026-12-18).
+the dev bucket and dev database (2026-12-18); step 3, the teacher's Library
+tab, is in review.
 
 The library (`D:\Modus\library`, built by modus-tools) goes into the app: the
 teacher sees every file, a student sees only released files for their grade.
