@@ -63,6 +63,7 @@ export default defineConfig({
       "tests/mydata-expense-xml.test.ts",
       "tests/expense-mydata-actions.test.ts",
       "tests/library-route.test.ts",
+      "tests/library-sync-route.test.ts",
     ],
   },
   resolve: {

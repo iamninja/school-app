@@ -55,6 +55,18 @@ describe("updateSession middleware gate", () => {
     expect(response.status).not.toBe(307);
   });
 
+  it("lets modus-upload reach /api/library/sync without a session (it checks its own token)", async () => {
+    const response = await callUpdateSession("/api/library/sync");
+    expect(response.status).not.toBe(307);
+  });
+
+  it("still redirects an unauthenticated hit on a library PDF, or anything below the sync path", async () => {
+    for (const path of ["/api/library/f0000000-0000-0000-0000-000000000001", "/api/library/sync/x", "/api/library/syncx"]) {
+      const response = await callUpdateSession(path);
+      expect(response.status, path).toBe(307);
+    }
+  });
+
   it("still allows an unauthenticated hit on /demo", async () => {
     const response = await callUpdateSession("/demo");
     expect(response.status).not.toBe(307);
