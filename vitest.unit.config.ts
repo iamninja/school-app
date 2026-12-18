@@ -65,6 +65,7 @@ export default defineConfig({
       "tests/library-route.test.ts",
       "tests/library-sync-route.test.ts",
       "tests/library-actions.test.ts",
+      "tests/library-student-page.test.ts",
     ],
   },
   resolve: {

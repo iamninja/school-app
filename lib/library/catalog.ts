@@ -53,6 +53,14 @@ export type LibraryFile = {
   thumb_url: string | null;
 };
 
+export type LibraryListing = {
+  files: LibraryFile[];
+  /** Today in Athens: what "released" and "scheduled" are measured against. */
+  today: string;
+  /** False when R2 isn't configured here: files are listed but won't open. */
+  storageReady: boolean;
+};
+
 export type ReleaseState = "hidden" | "scheduled" | "released";
 
 /** null = hidden, a future date = scheduled, today or earlier = released. */

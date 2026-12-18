@@ -8,7 +8,6 @@ import {
   deleteLibraryFilesAction,
   listLibraryAction,
   setLibraryReleaseAction,
-  type LibraryListing,
 } from "@/app/protected/teacher/library-actions";
 import { LibraryCatalog, type CatalogText } from "@/components/library/library-catalog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -31,7 +30,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/expected-error";
-import { libraryHref, releaseState, type LibraryDoc, type LibraryFile } from "@/lib/library/catalog";
+import { libraryHref, releaseState, type LibraryDoc, type LibraryFile, type LibraryListing } from "@/lib/library/catalog";
 import { cn } from "@/lib/utils";
 
 const TEXT: CatalogText = {
