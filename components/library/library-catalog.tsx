@@ -175,7 +175,8 @@ export function LibraryCatalog({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-2.5">
+      {/* grid-cols-1 is minmax(0, 1fr): the chapter list mustn't widen the page. */}
+      <div className="grid grid-cols-1 gap-2.5">
         <label className="relative block max-w-xl">
           <SearchIcon className="pointer-events-none absolute left-3 top-3 size-5 text-muted-foreground" aria-hidden />
           <input
@@ -231,7 +232,7 @@ export function LibraryCatalog({
             aria-label={text.allChapters}
             value={chapters.some((o) => o.value === filters.chapter) ? filters.chapter : "all"}
             onChange={(e) => set({ chapter: e.target.value })}
-            className="h-10 max-w-full rounded-lg border border-input bg-card px-2 text-sm"
+            className="h-10 w-full min-w-0 rounded-lg border border-input bg-card px-2 text-sm sm:w-auto sm:max-w-md"
           >
             <option value="all">{text.allChapters}</option>
             {chapters.map((o) => (
