@@ -83,6 +83,7 @@ export default defineConfig({
       "tests/library-route.test.ts",
       "tests/library-sync-route.test.ts",
       "tests/library-actions.test.ts",
+      "tests/library-student-page.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same
     // jsdom environment and module graph (React/Radix/KaTeX etc.) instead of
