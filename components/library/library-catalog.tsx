@@ -195,16 +195,19 @@ export function LibraryCatalog({
           </kbd>
         </label>
 
-        <ChipRow label={text.classLabel}>
-          <Chip pressed={filters.classKey === "all"} onClick={() => set({ classKey: "all", chapter: "all" })}>
-            {text.all}
-          </Chip>
-          {classes.map((c) => (
-            <Chip key={c.key} pressed={filters.classKey === c.key} onClick={() => set({ classKey: c.key, chapter: "all" })}>
-              {c.short}
+        {/* One class (most students): nothing to choose. */}
+        {classes.length > 1 ? (
+          <ChipRow label={text.classLabel}>
+            <Chip pressed={filters.classKey === "all"} onClick={() => set({ classKey: "all", chapter: "all" })}>
+              {text.all}
             </Chip>
-          ))}
-        </ChipRow>
+            {classes.map((c) => (
+              <Chip key={c.key} pressed={filters.classKey === c.key} onClick={() => set({ classKey: c.key, chapter: "all" })}>
+                {c.short}
+              </Chip>
+            ))}
+          </ChipRow>
+        ) : null}
 
         <ChipRow label={text.typeLabel}>
           <Chip pressed={filters.type === "all"} onClick={() => set({ type: "all" })}>

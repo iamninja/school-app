@@ -2,10 +2,9 @@
 
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
-import type { LibraryFile } from "@/lib/library/catalog";
-import { deleteLibraryObject, signLibraryThumbUrl } from "@/lib/library/r2";
-import { athensToday } from "@/lib/push/athens-time";
-import { selectAll } from "@/lib/supabase/select-all";
+import type { LibraryListing } from "@/lib/library/catalog";
+import { listLibraryFiles } from "@/lib/library/list";
+import { deleteLibraryObject } from "@/lib/library/r2";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -17,8 +16,6 @@ import { createClient } from "@/lib/supabase/server";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
-const LIST_COLUMNS =
-  "id, class_key, subject_key, name, variant, type_key, subject_label, type_label, title, doc_date, pages, chapters, release_on, thumb_key";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_IDS = 1000;
@@ -40,31 +37,9 @@ function checkIds(ids: unknown): string[] {
   return [...new Set(ids as string[])];
 }
 
-export type LibraryListing = {
-  files: LibraryFile[];
-  /** Today in Athens: what "released" and "scheduled" are measured against. */
-  today: string;
-  /** False when R2 isn't configured here: files are listed but won't open. */
-  storageReady: boolean;
-};
-
 /** Every library file, with thumbnails signed for this hour. */
 export async function listLibraryAction(): Promise<LibraryListing> {
-  const supabase = await requireTeacherSession();
-  type Row = Omit<LibraryFile, "thumb_url"> & { thumb_key: string | null };
-  const rows = await selectAll<Row>((from, to) =>
-    supabase.from("library_files").select(LIST_COLUMNS).order("id").range(from, to),
-  );
-  const now = new Date();
-  let storageReady = true;
-  const files = await Promise.all(
-    rows.map(async ({ thumb_key, ...row }) => {
-      const thumb_url = thumb_key ? await signLibraryThumbUrl(thumb_key, now) : null;
-      if (thumb_key && !thumb_url) storageReady = false;
-      return { ...row, thumb_url };
-    }),
-  );
-  return { files, today: athensToday(now), storageReady };
+  return listLibraryFiles(await requireTeacherSession());
 }
 
 /**
