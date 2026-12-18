@@ -84,7 +84,18 @@ function StatusPill({ file, today, small = false }: { file: LibraryFile; today: 
   );
 }
 
-export function TeacherLibrary({ classesWithoutGrade = [] }: { classesWithoutGrade?: string[] }) {
+/**
+ * The teacher's library: every file with its release state. The console
+ * shows it with the bulk bar (tick documents, change them all at once);
+ * the phone app passes `bulk={false}` and keeps only each file's own menu.
+ */
+export function TeacherLibrary({
+  classesWithoutGrade = [],
+  bulk = true,
+}: {
+  classesWithoutGrade?: string[];
+  bulk?: boolean;
+}) {
   const [listing, setListing] = React.useState<LibraryListing | null>(null);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -262,7 +273,7 @@ export function TeacherLibrary({ classesWithoutGrade = [] }: { classesWithoutGra
         storageKey="modus-library-teacher"
         text={TEXT}
         showStatusFilter
-        selection={{ selected, toggle }}
+        selection={bulk ? { selected, toggle } : undefined}
         onVisibleChange={setVisible}
         renderThumbBadges={(doc) => <StatusPill file={doc.primary} today={today} />}
         renderCardFooter={(doc, entry) => (
@@ -272,79 +283,81 @@ export function TeacherLibrary({ classesWithoutGrade = [] }: { classesWithoutGra
           </div>
         )}
         toolbar={
-          <div
-            className={cn(
-              "flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2",
-              selected.size > 0 ? "border-brand bg-brand/10" : "border-dashed border-border",
-            )}
-          >
-            {selected.size === 0 ? (
-              <>
-                <span className="text-sm text-muted-foreground">
-                  Tick documents to release, schedule or hide several at once.
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-auto"
-                  disabled={visible.length === 0}
-                  onClick={() => setSelected(new Set(visible.map((d) => d.key)))}
-                >
-                  Select all shown ({visible.length})
-                </Button>
-              </>
-            ) : (
-              <>
-                <span className="text-sm font-semibold">
-                  {selected.size} {selected.size === 1 ? "document" : "documents"} selected
-                </span>
-                <select
-                  aria-label="Which files"
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value as Target)}
-                  className="h-9 rounded-md border border-input bg-card px-2 text-sm"
-                >
-                  <option value="main">Questions</option>
-                  <option value="solutions">Solutions</option>
-                  <option value="both">Questions and solutions</option>
-                </select>
-                <span className="text-xs text-muted-foreground">
-                  {bulkIds.length} {bulkIds.length === 1 ? "file" : "files"}
-                </span>
-                <div className="ml-auto flex flex-wrap gap-1.5">
-                  <Button size="sm" disabled={busy || bulkIds.length === 0} onClick={() => void applyRelease(bulkIds, today, partLabel[target])}>
-                    <EyeIcon className="mr-1.5 size-4" /> Release now
-                  </Button>
+          bulk ? (
+            <div
+              className={cn(
+                "flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2",
+                selected.size > 0 ? "border-brand bg-brand/10" : "border-dashed border-border",
+              )}
+            >
+              {selected.size === 0 ? (
+                <>
+                  <span className="text-sm text-muted-foreground">
+                    Tick documents to release, schedule or hide several at once.
+                  </span>
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={busy || bulkIds.length === 0}
-                    onClick={() => {
-                      setScheduleDate("");
-                      setPending({ kind: "schedule", ids: bulkIds, label: partLabel[target] });
-                    }}
+                    className="ml-auto"
+                    disabled={visible.length === 0}
+                    onClick={() => setSelected(new Set(visible.map((d) => d.key)))}
                   >
-                    <CalendarClockIcon className="mr-1.5 size-4" /> Schedule…
+                    Select all shown ({visible.length})
                   </Button>
-                  <Button size="sm" variant="outline" disabled={busy || bulkIds.length === 0} onClick={() => void applyRelease(bulkIds, null, partLabel[target])}>
-                    <EyeOffIcon className="mr-1.5 size-4" /> Hide
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="text-destructive"
-                    disabled={busy || bulkIds.length === 0}
-                    onClick={() => setPending({ kind: "delete", ids: bulkIds, label: partLabel[target] })}
+                </>
+              ) : (
+                <>
+                  <span className="text-sm font-semibold">
+                    {selected.size} {selected.size === 1 ? "document" : "documents"} selected
+                  </span>
+                  <select
+                    aria-label="Which files"
+                    value={target}
+                    onChange={(e) => setTarget(e.target.value as Target)}
+                    className="h-9 rounded-md border border-input bg-card px-2 text-sm"
                   >
-                    <Trash2Icon className="mr-1.5 size-4" /> Delete…
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-                    Clear
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
+                    <option value="main">Questions</option>
+                    <option value="solutions">Solutions</option>
+                    <option value="both">Questions and solutions</option>
+                  </select>
+                  <span className="text-xs text-muted-foreground">
+                    {bulkIds.length} {bulkIds.length === 1 ? "file" : "files"}
+                  </span>
+                  <div className="ml-auto flex flex-wrap gap-1.5">
+                    <Button size="sm" disabled={busy || bulkIds.length === 0} onClick={() => void applyRelease(bulkIds, today, partLabel[target])}>
+                      <EyeIcon className="mr-1.5 size-4" /> Release now
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || bulkIds.length === 0}
+                      onClick={() => {
+                        setScheduleDate("");
+                        setPending({ kind: "schedule", ids: bulkIds, label: partLabel[target] });
+                      }}
+                    >
+                      <CalendarClockIcon className="mr-1.5 size-4" /> Schedule…
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={busy || bulkIds.length === 0} onClick={() => void applyRelease(bulkIds, null, partLabel[target])}>
+                      <EyeOffIcon className="mr-1.5 size-4" /> Hide
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-destructive"
+                      disabled={busy || bulkIds.length === 0}
+                      onClick={() => setPending({ kind: "delete", ids: bulkIds, label: partLabel[target] })}
+                    >
+                      <Trash2Icon className="mr-1.5 size-4" /> Delete…
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+                      Clear
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : undefined
         }
       />
 
