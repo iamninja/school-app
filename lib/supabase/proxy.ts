@@ -59,6 +59,10 @@ export async function updateSession(request: NextRequest) {
     // the customer back, or where a family opens the teacher's payment link
     // - neither may require a login.
     !request.nextUrl.pathname.startsWith("/api/viva/") &&
+    // modus-upload on the teacher's PC: no session, a bearer token that the
+    // route checks itself. Exactly this path - /api/library/<id> needs a
+    // signed-in user.
+    request.nextUrl.pathname !== "/api/library/sync" &&
     !request.nextUrl.pathname.startsWith("/pay/")
   ) {
     // no user - each role has its own login page, so send unauthenticated

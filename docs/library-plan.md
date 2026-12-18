@@ -1,6 +1,7 @@
 # Modus library: plan
 
-Status: agreed 2026-12-17. Step 1 in progress.
+Status: agreed 2026-12-17. Step 1 done (PR 134); step 2 done, the library is in
+the dev bucket and dev database (2026-12-18).
 
 The library (`D:\Modus\library`, built by modus-tools) goes into the app: the
 teacher sees every file, a student sees only released files for their grade.
@@ -102,6 +103,16 @@ visits, so the browser can cache them.
 3. Upload, then commit. The app checks each object exists with the right size
    before it updates the row.
 
+Running it: `modus-upload` (`--dry-run` to see what would change, `--app` for
+another address). The config file takes `app` and `sync_token`, or set
+`MODUS_APP` and `MODUS_SYNC_TOKEN`. A file's id in its output is
+`<class>/<subject>/<name>/<main|solutions>`.
+
+Each file is `new`, `changed` (a new version: upload, then the old objects are
+deleted after the commit), `details` (same PDF, other columns, such as a subject
+renamed in `modus-chapters.tex`) or `unchanged`. An object R2 already has with
+the right size isn't uploaded again, so an interrupted run just continues.
+
 The PC holds only the sync token, never R2 or Supabase keys. The route compares
 the token in constant time and fails closed if it isn't set, like
 `lib/cron-auth.ts`. `lib/supabase/proxy.ts` must let exactly
@@ -166,6 +177,7 @@ reviewed before any student sees the library.
   token for each. Choose the EU jurisdiction when creating the buckets; it
   changes the endpoint address.
 - Put the env vars in Vercel and `.env.local`, and the sync token on the PC.
+  `LIBRARY_SYNC_TOKEN` is a different random value in each environment.
 - Set a grade on every active class.
 
 ## Decisions (2026-12-17)
