@@ -33,7 +33,7 @@ const PARALLEL = 8;
 const MAX_BODY_CHARS = 5_000_000;
 
 const ROW_COLUMNS =
-  "id, class_key, subject_key, name, variant, type_key, subject_label, type_label, title, doc_date, pages, chapters, object_key, thumb_key, sha256, size_bytes, release_on";
+  "id, class_key, subject_key, name, variant, type_key, subject_label, type_label, title, doc_date, pages, chapters, exercises, object_key, thumb_key, sha256, size_bytes, release_on";
 
 type Upload = SignedUpload & { kind: "pdf" | "thumb" };
 

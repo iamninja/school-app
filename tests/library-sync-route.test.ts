@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/library/sync/route";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { deleteLibraryObject, libraryObjectSize } from "@/lib/library/r2";
-import { fileState, objectKeyFor, parseSyncRequest, SyncInputError, type LibraryRow } from "@/lib/library/sync";
+import {
+  fileState,
+  objectKeyFor,
+  parseSyncRequest,
+  SyncInputError,
+  type ExerciseSection,
+  type LibraryRow,
+} from "@/lib/library/sync";
 
 vi.mock("@/lib/supabase/server", () => ({ createServiceRoleClient: vi.fn() }));
 
@@ -245,6 +252,23 @@ describe("commit", () => {
     expect(deleteLibraryObject).not.toHaveBeenCalled();
   });
 
+  it("stores a book's exercises, and updates them alone when only they changed", async () => {
+    const exercises = [{ section: "1.4", title: "Μονοτονία", page: 2, exercises: [[25, 3], [26, 3]] }];
+    const rows = fakeDatabase([{ ...rowFor(), exercises: [], release_on: "2026-10-01" }]);
+    const body = await (await call({ action: "commit", files: [file({ exercises })] })).json();
+    expect(body.files[0]).toMatchObject({ state: "details", ok: true });
+    expect(rows[0]).toMatchObject({ exercises, release_on: "2026-10-01" });
+    expect(libraryObjectSize).not.toHaveBeenCalled();
+  });
+
+  it("keeps the stored exercises when an older modus-upload doesn't send any", async () => {
+    const exercises: ExerciseSection[] = [{ section: "1.4", title: null, page: 2, exercises: [[25, 3]] }];
+    const rows = fakeDatabase([{ ...rowFor(), exercises }]);
+    const body = await (await call({ action: "commit", files: [file()] })).json();
+    expect(body.files[0]).toMatchObject({ state: "unchanged", ok: true });
+    expect(rows[0].exercises).toEqual(exercises);
+  });
+
   it("never deletes rows the PC didn't send", async () => {
     const rows = fakeDatabase([rowFor()]);
     const body = await (await call({ action: "commit", files: [] })).json();
@@ -267,6 +291,18 @@ describe("parseSyncRequest", () => {
     expect(() => parse([file({ chapters: [{ key: "limits", title: "Όρια", order: 0, from: 3, to: 9 }] })])).toThrow(
       /to/,
     );
+  });
+
+  it("rejects exercise lists that can't be right", () => {
+    const section = (overrides: Record<string, unknown>) => [
+      { section: "1.4", title: "Μονοτονία", page: 2, exercises: [[25, 3]], ...overrides },
+    ];
+    expect(() => parse([file({ exercises: section({ section: "1.4." }) })])).toThrow(/section/);
+    expect(() => parse([file({ exercises: section({ exercises: [[25, 3], [25, 4]] }) })])).toThrow(/1\.4\.25 sent twice/);
+    expect(() => parse([file({ exercises: section({ exercises: [[25, 9]] }) })])).toThrow(/exercises\[0\]\[1\]/);
+    expect(() => parse([file({ exercises: section({ exercises: [] }) })])).toThrow(/1 to/);
+    expect(() => parse([file({ exercises: [...section({}), ...section({})] })])).toThrow(/1\.4 sent twice/);
+    expect(parse([file({ exercises: section({ title: null }) })]).files[0].exercises).toEqual(section({ title: null }));
   });
 
   it("rejects names that aren't slugs, so object keys stay plain", () => {

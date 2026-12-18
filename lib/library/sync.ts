@@ -16,6 +16,21 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type LibraryChapter = { key: string; title: string; order: number; from: number; to: number };
 
+/**
+ * One section's numbered exercises, read from the PDF's anchors: exercise
+ * 1.4.25 is section "1.4", n 25. `exercises` holds [n, page] pairs.
+ */
+export type ExerciseSection = {
+  section: string;
+  title: string | null;
+  page: number;
+  exercises: [number, number][];
+};
+
+export const MAX_EXERCISE_SECTIONS = 1000;
+export const MAX_SECTION_EXERCISES = 1000;
+const SECTION_NUMBER = /^\d{1,3}(\.\d{1,3}){0,3}$/;
+
 export type SyncFile = {
   class_key: string;
   subject_key: string;
@@ -28,6 +43,11 @@ export type SyncFile = {
   doc_date: string;
   pages: number;
   chapters: LibraryChapter[];
+  /**
+   * Its numbered exercises. Left out by a modus-upload from before they
+   * were sent: then the stored ones are kept as they are.
+   */
+  exercises?: ExerciseSection[];
   sha256: string;
   size_bytes: number;
   /** The PDF's visibility key; decides only a new file's starting state. */
@@ -52,6 +72,7 @@ export type LibraryRow = {
   doc_date: string;
   pages: number;
   chapters: LibraryChapter[];
+  exercises: ExerciseSection[];
   object_key: string;
   thumb_key: string | null;
   sha256: string;
@@ -109,6 +130,40 @@ function parseChapters(value: unknown, field: string, pages: number): LibraryCha
   });
 }
 
+function parseExercises(value: unknown, field: string, pages: number): ExerciseSection[] {
+  if (!Array.isArray(value) || value.length > MAX_EXERCISE_SECTIONS) {
+    throw new SyncInputError(`${field}: expected a list of at most ${MAX_EXERCISE_SECTIONS} sections`);
+  }
+  const seen = new Set<string>();
+  return value.map((raw, i) => {
+    const at = `${field}[${i}]`;
+    if (!isRecord(raw)) throw new SyncInputError(`${at}: expected an object`);
+    if (typeof raw.section !== "string" || !SECTION_NUMBER.test(raw.section)) {
+      throw new SyncInputError(`${at}.section: expected a section number such as 1.4`);
+    }
+    if (seen.has(raw.section)) throw new SyncInputError(`${at}.section: ${raw.section} sent twice`);
+    seen.add(raw.section);
+    if (!Array.isArray(raw.exercises) || raw.exercises.length === 0 || raw.exercises.length > MAX_SECTION_EXERCISES) {
+      throw new SyncInputError(`${at}.exercises: expected 1 to ${MAX_SECTION_EXERCISES} exercises`);
+    }
+    const numbers = new Set<number>();
+    const exercises = raw.exercises.map((pair, j): [number, number] => {
+      const ex = `${at}.exercises[${j}]`;
+      if (!Array.isArray(pair) || pair.length !== 2) throw new SyncInputError(`${ex}: expected [number, page]`);
+      const n = int(pair[0], `${ex}[0]`, 1, 10_000);
+      if (numbers.has(n)) throw new SyncInputError(`${ex}: exercise ${raw.section}.${n} sent twice`);
+      numbers.add(n);
+      return [n, int(pair[1], `${ex}[1]`, 1, pages)];
+    });
+    return {
+      section: raw.section,
+      title: raw.title === null || raw.title === undefined ? null : text(raw.title, `${at}.title`, 200),
+      page: int(raw.page, `${at}.page`, 1, pages),
+      exercises,
+    };
+  });
+}
+
 function parseFile(raw: unknown, i: number): SyncFile {
   const at = `files[${i}]`;
   if (!isRecord(raw)) throw new SyncInputError(`${at}: expected an object`);
@@ -148,6 +203,7 @@ function parseFile(raw: unknown, i: number): SyncFile {
     doc_date: raw.doc_date,
     pages,
     chapters: parseChapters(raw.chapters, `${at}.chapters`, pages),
+    ...(raw.exercises === undefined ? {} : { exercises: parseExercises(raw.exercises, `${at}.exercises`, pages) }),
     sha256: raw.sha256,
     size_bytes: int(raw.size_bytes, `${at}.size_bytes`, 1, MAX_PDF_BYTES),
     visibility: raw.visibility,
@@ -231,7 +287,10 @@ export function initialReleaseOn(file: SyncFile, today: string): string | null {
   return file.visibility === "students" && file.variant === "main" ? today : null;
 }
 
-/** The columns that follow the PDF. release_on is never among them. */
+/**
+ * The columns that follow the PDF. release_on is never among them, and
+ * exercises only when the upload sent them.
+ */
 export function rowDetails(file: SyncFile) {
   return {
     type_key: file.type_key,
@@ -245,6 +304,7 @@ export function rowDetails(file: SyncFile) {
     thumb_key: thumbKeyFor(file),
     sha256: file.sha256,
     size_bytes: file.size_bytes,
+    ...(file.exercises === undefined ? {} : { exercises: file.exercises }),
   };
 }
 
@@ -267,7 +327,8 @@ export function fileState(file: SyncFile, row: LibraryRow | undefined): FileStat
     row.doc_date === details.doc_date &&
     row.pages === details.pages &&
     row.size_bytes === details.size_bytes &&
-    sameChapters(row.chapters, details.chapters);
+    sameChapters(row.chapters, details.chapters) &&
+    (details.exercises === undefined || sameExercises(row.exercises, details.exercises));
   return same ? "unchanged" : "details";
 }
 
@@ -283,6 +344,23 @@ function sameChapters(a: LibraryChapter[], b: LibraryChapter[]): boolean {
         x.order === b[i].order &&
         x.from === b[i].from &&
         x.to === b[i].to,
+    )
+  );
+}
+
+/** Field by field, as for chapters. */
+function sameExercises(a: ExerciseSection[], b: ExerciseSection[]): boolean {
+  return (
+    Array.isArray(a) &&
+    a.length === b.length &&
+    a.every(
+      (x, i) =>
+        x.section === b[i].section &&
+        x.title === b[i].title &&
+        x.page === b[i].page &&
+        Array.isArray(x.exercises) &&
+        x.exercises.length === b[i].exercises.length &&
+        x.exercises.every(([n, page], j) => n === b[i].exercises[j][0] && page === b[i].exercises[j][1]),
     )
   );
 }
