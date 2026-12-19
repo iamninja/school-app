@@ -1,6 +1,6 @@
 # Homework from the book's exercises: plan
 
-Status: agreed 2026-12-19. Steps 1 and 2 done; step 3 in review.
+Status: agreed 2026-12-19. All three steps done.
 
 Homework is almost always a list of exercises from the teacher's own books
 ("Α1.4.25, Α1.4.26", "Άλγεβρα 3.3.30i, 3.3.47"), typed on the phone. The
@@ -44,4 +44,5 @@ instead of typed, and opened at their page.
 - Step 3 as built: students see each picked exercise as a link under the
   homework ("Α1.4.25 σ. 95"), opening the book at that page, for books
   they may open (their grade's, once released; `lib/homework/links.ts`).
-  Parents get none: the library is not theirs to open.
+  Parents get the same links since the library opened to them
+  (`*_parent-library-access.sql`, 2026-12-19).

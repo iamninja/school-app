@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { format } from "date-fns";
 import { el } from "date-fns/locale";
 import {
@@ -13,6 +14,7 @@ import {
   EuroIcon,
   ExternalLinkIcon,
   FileTextIcon,
+  LibraryBigIcon,
   PenLine,
   PrinterIcon,
   UsersRound,
@@ -1040,6 +1042,28 @@ export function ParentDashboard(props: ParentDashboardProps) {
           <div className="space-y-3">
             <SectionLabel>Το παιδί σας</SectionLabel>
             <ChildSection {...props.kids[0]} />
+          </div>
+        ) : null}
+
+        {props.kids.length > 0 && !props.demoMode ? (
+          <div className="space-y-3">
+            <SectionLabel>Υλικό</SectionLabel>
+            <Link
+              href="/parent-dashboard/library"
+              className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-brand/60"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
+                <LibraryBigIcon className="size-5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block font-semibold">Βιβλιοθήκη</span>
+                <span className="block text-sm text-muted-foreground">
+                  {props.kids.length > 1
+                    ? "Φυλλάδια, τεστ και βιβλία για τις τάξεις των παιδιών σας"
+                    : "Φυλλάδια, τεστ και βιβλία για την τάξη του παιδιού σας"}
+                </span>
+              </span>
+            </Link>
           </div>
         ) : null}
       </div>

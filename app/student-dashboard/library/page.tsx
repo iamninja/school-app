@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { StudentLibrary } from "@/components/student-library";
+import { PortalLibrary } from "@/components/portal-library";
 import { listLibraryFiles } from "@/lib/library/list";
 import { createClient } from "@/lib/supabase/server";
 
@@ -25,5 +25,5 @@ export default async function StudentLibraryPage() {
   if (!student) redirect("/auth/student-login");
 
   const listing = await listLibraryFiles(supabase);
-  return <StudentLibrary files={listing.files} today={listing.today} />;
+  return <PortalLibrary role="student" files={listing.files} today={listing.today} />;
 }

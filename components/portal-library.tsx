@@ -8,7 +8,7 @@ import { LibraryCatalog, type CatalogText } from "@/components/library/library-c
 import { PortalShell } from "@/components/portal-shell";
 import type { LibraryFile } from "@/lib/library/catalog";
 
-const TEXT: CatalogText = {
+const BASE_TEXT: Omit<CatalogText, "empty"> = {
   search: "Αναζήτηση σε τίτλους και κεφάλαια…",
   classLabel: "Τάξη",
   typeLabel: "Είδος",
@@ -20,7 +20,6 @@ const TEXT: CatalogText = {
   sortTitle: "Αλφαβητικά",
   withSolutions: "Με λύσεις",
   count: (shown, total) => (shown === total ? `${total} αρχεία` : `${shown} από ${total} αρχεία`),
-  empty: "Δεν υπάρχουν ακόμα αρχεία για την τάξη σου.",
   noMatch: "Κανένα αρχείο δεν ταιριάζει.",
   reset: "Καθαρισμός φίλτρων",
   contents: "Περιεχόμενα",
@@ -44,14 +43,44 @@ function useInBrowser() {
   );
 }
 
-export function StudentLibrary({ files, today }: { files: LibraryFile[]; today: string }) {
+/** What differs between the student's and the parent's library page. */
+const ROLES = {
+  student: {
+    roleLabel: "Πύλη μαθητή",
+    home: "/student-dashboard",
+    intro: "Φυλλάδια, τεστ και βιβλία για την τάξη σου. Πάτα ένα κεφάλαιο για να ανοίξει στη σελίδα του.",
+    storageKey: "modus-library-student",
+    text: { ...BASE_TEXT, empty: "Δεν υπάρχουν ακόμα αρχεία για την τάξη σου." },
+  },
+  parent: {
+    roleLabel: "Πύλη γονέα",
+    home: "/parent-dashboard",
+    intro:
+      "Φυλλάδια, τεστ και βιβλία των τάξεων των παιδιών σας, όπως τα βλέπουν κι εκείνα. Πατήστε ένα κεφάλαιο για να ανοίξει στη σελίδα του.",
+    storageKey: "modus-library-parent",
+    text: { ...BASE_TEXT, empty: "Δεν υπάρχουν ακόμα αρχεία για τις τάξεις των παιδιών σας." },
+  },
+} satisfies Record<string, { roleLabel: string; home: string; intro: string; storageKey: string; text: CatalogText }>;
+
+export type PortalLibraryRole = keyof typeof ROLES;
+
+export function PortalLibrary({
+  role,
+  files,
+  today,
+}: {
+  role: PortalLibraryRole;
+  files: LibraryFile[];
+  today: string;
+}) {
   const inBrowser = useInBrowser();
+  const view = ROLES[role];
   return (
-    <PortalShell roleLabel="Πύλη μαθητή">
+    <PortalShell roleLabel={view.roleLabel}>
       <div className="flex w-full flex-col gap-6">
         <div className="space-y-2">
           <Link
-            href="/student-dashboard"
+            href={view.home}
             className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
@@ -60,12 +89,10 @@ export function StudentLibrary({ files, today }: { files: LibraryFile[]; today: 
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
             Βιβλιοθήκη<span className="text-brand">.</span>
           </h1>
-          <p className="text-muted-foreground">
-            Φυλλάδια, τεστ και βιβλία για την τάξη σου. Πάτα ένα κεφάλαιο για να ανοίξει στη σελίδα του.
-          </p>
+          <p className="text-muted-foreground">{view.intro}</p>
         </div>
         {inBrowser ? (
-          <LibraryCatalog files={files} today={today} storageKey="modus-library-student" text={TEXT} />
+          <LibraryCatalog files={files} today={today} storageKey={view.storageKey} text={view.text} />
         ) : (
           <p className="py-12 text-center text-muted-foreground">Φόρτωση…</p>
         )}

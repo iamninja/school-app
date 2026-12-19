@@ -8,7 +8,7 @@ const notFound = () => new Response("Not found", { status: 404 });
 /**
  * Opens a library PDF. The row is read as the signed-in user, so row-level
  * security on library_files decides: the teacher, or a student of that grade
- * once the file is released. Then it redirects to a short-lived signed URL.
+ * or their parent once the file is released. Then it redirects to a short-lived signed URL.
  * Anyone else gets a 404, whether or not the file exists.
  *
  * A #page=63 on the link isn't sent here; the browser carries it over to
