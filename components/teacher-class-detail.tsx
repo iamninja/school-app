@@ -25,7 +25,10 @@ import {
 import {
   createHomeworkAction,
   deleteHomeworkAction,
+  loadHomeworkBooksAction,
 } from "@/app/protected/teacher/homework-actions";
+import { ExercisePicker } from "@/components/teacher-app/exercise-picker";
+import type { ExercisePick, PickerBook } from "@/lib/homework/exercises";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -189,6 +192,25 @@ export function TeacherClassDetail({
   const [homeworkDueDate, setHomeworkDueDate] = React.useState("");
   const [homeworkNotify, setHomeworkNotify] = React.useState(true);
   const [isSavingHomework, setIsSavingHomework] = React.useState(false);
+  // The exercises picked from the class's books (cleared on save); the
+  // server keeps only those the note still mentions.
+  const [homeworkPicks, setHomeworkPicks] = React.useState<ExercisePick[]>([]);
+  // Loaded the first time the dialog opens for this class.
+  const [homeworkBooks, setHomeworkBooks] = React.useState<{
+    classId: string;
+    books: PickerBook[];
+  } | null>(null);
+  const booksForClass =
+    homeworkBooks?.classId === classItem.id ? homeworkBooks.books : null;
+
+  const openAddHomework = () => {
+    setIsAddHomeworkOpen(true);
+    if (booksForClass) return;
+    const classId = classItem.id;
+    loadHomeworkBooksAction(classId)
+      .catch(() => [] as PickerBook[])
+      .then((books) => setHomeworkBooks({ classId, books }));
+  };
   const [deletingHomeworkId, setDeletingHomeworkId] = React.useState<
     string | null
   >(null);
@@ -202,10 +224,12 @@ export function TeacherClassDetail({
         note: homeworkNote,
         dueDate: homeworkDueDate || null,
         notify: homeworkNotify,
+        ...(homeworkPicks.length > 0 ? { exercises: homeworkPicks } : {}),
       });
       onHomeworkChange((prev) => [created, ...prev]);
       setIsAddHomeworkOpen(false);
       setHomeworkNote("");
+      setHomeworkPicks([]);
       setHomeworkDueDate("");
       setHomeworkNotify(true);
     } catch (error: unknown) {
@@ -756,7 +780,7 @@ export function TeacherClassDetail({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  onClick={() => setIsAddHomeworkOpen(true)}
+                  onClick={openAddHomework}
                 >
                   Add homework
                 </Button>
@@ -795,6 +819,18 @@ export function TeacherClassDetail({
                 required
               />
             </div>
+            {booksForClass && booksForClass.length > 0 ? (
+              <ExercisePicker
+                key={classItem.id}
+                books={booksForClass}
+                onAdd={(text, added) => {
+                  setHomeworkNote((current) =>
+                    current.trim() ? `${current.trimEnd()}\n${text}` : text,
+                  );
+                  setHomeworkPicks((current) => [...current, ...added]);
+                }}
+              />
+            ) : null}
             <div className="space-y-2">
               <Label htmlFor="homework-due-date">
                 Due date <span className="text-muted-foreground">(optional)</span>
