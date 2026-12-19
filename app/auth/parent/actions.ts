@@ -1,6 +1,7 @@
 "use server";
 
 import { PORTAL_CLASS_FILE_COLUMNS, portalClassFiles } from "@/lib/class-files";
+import { homeworkExerciseLinks } from "@/lib/homework/links";
 import { hourIncludes } from "@/lib/class-hours";
 import { createClient } from "@/lib/supabase/server";
 import { currentDailyStreak, sanitizeProgress, type ParentPracticeSummary } from "@/lib/practice-progress";
@@ -456,15 +457,17 @@ export async function getParentDashboardDataAction(): Promise<
       if (classIds.length > 0) {
         const { data: homeworkRows } = await supabase
           .from("homework")
-          .select("id, class_id, note, due_date")
+          .select("id, class_id, note, due_date, exercises")
           .in("class_id", classIds)
           .order("due_date", { ascending: true, nullsFirst: false });
 
+        const exerciseLinks = await homeworkExerciseLinks(supabase, homeworkRows ?? []);
         homework = (homeworkRows ?? []).map((row) => ({
           id: row.id,
           className: classNameById.get(row.class_id) ?? "",
           note: row.note,
           dueDate: row.due_date,
+          exercises: exerciseLinks.get(row.id) ?? [],
         }));
 
         // Class files: attached ones go with their homework, the rest are

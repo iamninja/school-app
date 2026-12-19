@@ -1,11 +1,11 @@
 import { format } from "date-fns";
 import { el } from "date-fns/locale";
-import { FileTextIcon, FolderOpenIcon, LinkIcon, PinIcon } from "lucide-react";
+import { BookOpenIcon, FileTextIcon, FolderOpenIcon, LinkIcon, PinIcon } from "lucide-react";
 
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatFileSize } from "@/lib/class-files";
-import type { ClassFileSummary } from "@/lib/types/database";
+import type { ClassFileSummary, HomeworkExerciseLink } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 
 const PREVIEW_COUNT = 5;
@@ -71,6 +71,30 @@ export function PortalHomeworkFiles({ files }: { files?: ClassFileSummary[] }) {
         <PortalClassFileLink key={file.id} file={file} showClass={false} dense />
       ))}
     </div>
+  );
+}
+
+/** A homework item's picked exercises, each opening the book at its page. */
+export function PortalHomeworkExercises({ exercises }: { exercises?: HomeworkExerciseLink[] }) {
+  if (!exercises || exercises.length === 0) return null;
+  return (
+    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Ασκήσεις στο βιβλίο">
+      {exercises.map((item) => (
+        <li key={`${item.href}|${item.label}`}>
+          <a
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Άνοιγμα στη σελίδα ${item.page}`}
+            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border/70 bg-background/60 px-2.5 text-xs font-medium tabular-nums transition hover:border-brand/50 hover:bg-brand/5"
+          >
+            <BookOpenIcon className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
+            {item.label}
+            <span className="font-normal text-muted-foreground">σ. {item.page}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

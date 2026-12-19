@@ -1,6 +1,6 @@
 # Homework from the book's exercises: plan
 
-Status: agreed 2026-12-19. Step 1 done; step 2 in review.
+Status: agreed 2026-12-19. Steps 1 and 2 done; step 3 in review.
 
 Homework is almost always a list of exercises from the teacher's own books
 ("Α1.4.25, Α1.4.26", "Άλγεβρα 3.3.30i, 3.3.47"), typed on the phone. The
@@ -41,3 +41,7 @@ instead of typed, and opened at their page.
   page }]`; on save, and when the note is edited, only the exercises the
   note still mentions are kept (`lib/homework/exercises.ts`). Book letters
   in sections (Β1.2, 1.Γ) come from modus-meta 0.1.1.
+- Step 3 as built: students see each picked exercise as a link under the
+  homework ("Α1.4.25 σ. 95"), opening the book at that page, for books
+  they may open (their grade's, once released; `lib/homework/links.ts`).
+  Parents get none: the library is not theirs to open.

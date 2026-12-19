@@ -1068,6 +1068,15 @@ export interface HomeworkSummary {
   dueDate: string | null;
   /** Class files attached to this homework item. */
   files?: ClassFileSummary[];
+  /** Picked exercises the viewer may open, each at its page (lib/homework/links.ts). */
+  exercises?: HomeworkExerciseLink[];
+}
+
+/** "Α1.4.25", opening its book at the page it starts. */
+export interface HomeworkExerciseLink {
+  label: string;
+  page: number;
+  href: string;
 }
 
 // A PDF or link posted to a class (supabase/migrations/*_class-files.sql).
