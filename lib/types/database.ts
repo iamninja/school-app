@@ -4,6 +4,7 @@
  */
 
 import type { AddressInput, StructuredAddress } from "@/lib/address";
+import type { StoredSyllabusItem, SyllabusPick } from "@/lib/assessments/syllabus";
 import type { CancellationReason } from "@/lib/school-closures";
 
 // Base table types
@@ -944,6 +945,8 @@ export interface Assessment {
   grade: string | null;
   // «Χωρίς ειδοποιήσεις» - no new-test, moved or reminder notices.
   notifications_disabled?: boolean;
+  /** The ύλη picked from the books (lib/assessments/syllabus.ts). */
+  syllabus?: StoredSyllabusItem[];
   created_at: string;
 }
 
@@ -963,6 +966,8 @@ export interface AssessmentInput {
   grade?: string | null;
   /** No new-test, date-moved or reminder notices for this test. */
   notificationsDisabled?: boolean;
+  /** The ύλη picked from the books; absent on update keeps the stored list. */
+  syllabus?: SyllabusPick[];
 }
 
 export interface AssessmentAssignment {
@@ -988,7 +993,7 @@ export interface AssessmentAssignment {
 export interface AssessmentAssignmentWithAssessment extends AssessmentAssignment {
   assessments: Pick<
     Assessment,
-    "title" | "max_score" | "class_id" | "class_name" | "description"
+    "title" | "max_score" | "class_id" | "class_name" | "description" | "syllabus"
   >;
 }
 
@@ -1018,6 +1023,8 @@ export interface AssessmentSummary {
   // teacherComment below, which is per-student grading feedback set at
   // marking time.
   description: string | null;
+  /** Links to the ύλη in the books this user may open (lib/assessments/links.ts). */
+  syllabus?: HomeworkExerciseLink[];
   className: string | null;
   maxScore: number;
   effectiveScheduledDate: string | null;

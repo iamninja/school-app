@@ -24,6 +24,7 @@ import {
   deleteAssessmentAction,
   editAssessmentAssignmentScheduleAction,
   enterAssessmentMarkAction,
+  loadSyllabusBooksAction,
   markAssessmentTakenAction,
   removeStudentFromAssessmentAction,
   updateAssessmentAction,
@@ -51,6 +52,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { SyllabusPicker, type PickedSyllabusItem } from "@/components/assessments/syllabus-picker";
+import { syllabusChipLabel, type SyllabusBook } from "@/lib/assessments/syllabus";
 import { NotifyCheckbox } from "@/components/notify-checkbox";
 import {
   Tooltip,
@@ -143,6 +146,8 @@ type AssessmentFormState = {
   classId: string;
   studentIds: string[];
   notify: boolean;
+  /** The ύλη picked from the books; its text is in the description. */
+  syllabus: PickedSyllabusItem[];
 };
 
 function emptyForm(): AssessmentFormState {
@@ -161,6 +166,7 @@ function emptyForm(): AssessmentFormState {
     classId: "",
     studentIds: [],
     notify: true,
+    syllabus: [],
   };
 }
 
@@ -184,6 +190,12 @@ function assessmentToForm(
     classId: assessment.class_id ?? "",
     studentIds: [],
     notify: !assessment.notifications_disabled,
+    syllabus: (assessment.syllabus ?? []).map((item) => ({
+      fileId: item.file_id,
+      kind: item.kind,
+      key: item.key,
+      chip: syllabusChipLabel(item),
+    })),
   };
 }
 
@@ -205,6 +217,7 @@ function formToInput(form: AssessmentFormState): AssessmentInput {
     classId: form.targetType === "class" ? form.classId || undefined : undefined,
     studentIds: form.targetType === "students" ? form.studentIds : undefined,
     notificationsDisabled: !form.notify,
+    syllabus: form.syllabus.map(({ fileId, kind, key }) => ({ fileId, kind, key })),
   };
 }
 
@@ -251,6 +264,8 @@ export function TeacherAssessments({
   } | null>(null);
   const [filters, setFilters] = React.useState<AssessmentFilters>(NO_FILTERS);
   const [showDone, setShowDone] = React.useState(false);
+  // The books the ύλη can be picked from, per grade, loaded on first need.
+  const [syllabusBooks, setSyllabusBooks] = React.useState<Record<string, SyllabusBook[]>>({});
 
   const classesById = React.useMemo(
     () => new Map(classes.map((c) => [c.id, c])),
@@ -273,6 +288,24 @@ export function TeacherAssessments({
   }, [assessments]);
   const filtering =
     filters.grade !== "" || filters.classId !== "" || filters.kind !== "" || filters.search.trim() !== "";
+
+  // The grade whose books the ύλη comes from: the form's own, else the class's.
+  const syllabusGrade =
+    form.grade ||
+    (form.targetType === "class" ? classesById.get(form.classId)?.grade ?? "" : "");
+  const gradeBooks = syllabusGrade ? syllabusBooks[syllabusGrade] : undefined;
+  React.useEffect(() => {
+    if (!dialog || !syllabusGrade || syllabusBooks[syllabusGrade]) return;
+    let cancelled = false;
+    loadSyllabusBooksAction(syllabusGrade)
+      .catch(() => [] as SyllabusBook[])
+      .then((books) => {
+        if (!cancelled) setSyllabusBooks((prev) => ({ ...prev, [syllabusGrade]: books }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dialog, syllabusGrade, syllabusBooks]);
 
   const selectedAssessment = selectedAssessmentId
     ? assessments.find((a) => a.id === selectedAssessmentId) ?? null
@@ -653,6 +686,56 @@ export function TeacherAssessments({
                   setForm((prev) => ({ ...prev, description: e.target.value }))
                 }
               />
+              {form.syllabus.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5" aria-label="Ύλη from the books">
+                  {form.syllabus.map((item) => (
+                    <li
+                      key={`${item.fileId}|${item.kind}|${item.key}`}
+                      className="flex items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-xs"
+                    >
+                      {item.chip}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${item.chip}`}
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            syllabus: prev.syllabus.filter((other) => other !== item),
+                          }))
+                        }
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {gradeBooks && gradeBooks.length > 0 && (
+                <SyllabusPicker
+                  key={syllabusGrade}
+                  books={gradeBooks}
+                  onAdd={(text, picks) =>
+                    setForm((prev) => {
+                      const known = new Set(
+                        prev.syllabus.map((item) => `${item.fileId}|${item.kind}|${item.key}`),
+                      );
+                      return {
+                        ...prev,
+                        description: prev.description.trim()
+                          ? `${prev.description.trimEnd()}\n${text}`
+                          : text,
+                        syllabus: [
+                          ...prev.syllabus,
+                          ...picks.filter(
+                            (item) => !known.has(`${item.fileId}|${item.kind}|${item.key}`),
+                          ),
+                        ],
+                      };
+                    })
+                  }
+                />
+              )}
             </div>
 
             <div className="space-y-2">
