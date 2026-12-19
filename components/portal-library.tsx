@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeftIcon } from "lucide-react";
 
-import { LibraryCatalog, type CatalogText } from "@/components/library/library-catalog";
+import { LibraryCatalog, type CatalogText, type LibraryHrefFor } from "@/components/library/library-catalog";
 import { PortalShell } from "@/components/portal-shell";
 import type { LibraryFile } from "@/lib/library/catalog";
 
@@ -68,31 +68,49 @@ export function PortalLibrary({
   role,
   files,
   today,
+  demo,
 }: {
   role: PortalLibraryRole;
   files: LibraryFile[];
   today: string;
+  /** The public demo (app/demo): back goes to its dashboard, files open its sample PDFs. */
+  demo?: { onBack: () => void; hrefFor: LibraryHrefFor };
 }) {
   const inBrowser = useInBrowser();
   const view = ROLES[role];
+  const backClass = "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground";
+  const back = (
+    <>
+      <ArrowLeftIcon className="size-4" aria-hidden="true" />
+      Αρχική
+    </>
+  );
   return (
-    <PortalShell roleLabel={view.roleLabel}>
+    <PortalShell roleLabel={view.roleLabel} demoMode={Boolean(demo)}>
       <div className="flex w-full flex-col gap-6">
         <div className="space-y-2">
-          <Link
-            href={view.home}
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" aria-hidden="true" />
-            Αρχική
-          </Link>
+          {demo ? (
+            <button type="button" onClick={demo.onBack} className={backClass}>
+              {back}
+            </button>
+          ) : (
+            <Link href={view.home} className={backClass}>
+              {back}
+            </Link>
+          )}
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
             Βιβλιοθήκη<span className="text-brand">.</span>
           </h1>
           <p className="text-muted-foreground">{view.intro}</p>
         </div>
         {inBrowser ? (
-          <LibraryCatalog files={files} today={today} storageKey={view.storageKey} text={view.text} />
+          <LibraryCatalog
+            files={files}
+            today={today}
+            storageKey={demo ? `${view.storageKey}-demo` : view.storageKey}
+            text={view.text}
+            hrefFor={demo?.hrefFor}
+          />
         ) : (
           <p className="py-12 text-center text-muted-foreground">Φόρτωση…</p>
         )}
