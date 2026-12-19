@@ -46,3 +46,5 @@ instead of typed, and opened at their page.
   they may open (their grade's, once released; `lib/homework/links.ts`).
   Parents get the same links since the library opened to them
   (`*_parent-library-access.sql`, 2026-12-19).
+- The desktop dashboard's "Add homework" dialog has the same picker (class
+  detail; books load on first open through `loadHomeworkBooksAction`).

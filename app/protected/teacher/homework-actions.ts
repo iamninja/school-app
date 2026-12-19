@@ -15,6 +15,8 @@ import {
   type HomeworkExercise,
 } from "@/lib/homework/exercises";
 import type { ExerciseSection } from "@/lib/library/sync";
+import { loadPickerBooks } from "@/lib/homework/books";
+import type { PickerBook } from "@/lib/homework/exercises";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -129,6 +131,16 @@ type RawHomeworkRow = Homework & { classes: { name: string } | null };
 function toTeacherHomeworkListItem(row: RawHomeworkRow): TeacherHomeworkListItem {
   const { classes, ...homework } = row;
   return { ...homework, className: classes?.name ?? "" };
+}
+
+/**
+ * The class's books with their exercises, for the desktop's exercise picker
+ * (the companion app loads them with the page). Empty when the class has no
+ * grade or its grade has no books.
+ */
+export async function loadHomeworkBooksAction(classId: string): Promise<PickerBook[]> {
+  const { supabase, userId } = await requireTeacherSession();
+  return loadPickerBooks(supabase, userId, classId);
 }
 
 export async function listHomeworkAction(): Promise<TeacherHomeworkListItem[]> {
