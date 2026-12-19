@@ -24,7 +24,7 @@ function storedExercises(value: unknown): HomeworkExercise[] {
  * Links from each homework's picked exercises to the book, at the page the
  * exercise starts (docs/homework-exercises-plan.md, step 3). Only for books
  * this user may open: library_files is read as them, so row-level security
- * decides (a student of that grade once the book is released; not parents).
+ * decides (a student of that grade, or their parent, once the book is released).
  * Keyed by homework id; homework with no openable exercises has no entry.
  */
 export async function homeworkExerciseLinks(

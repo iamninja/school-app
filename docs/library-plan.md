@@ -56,7 +56,10 @@ no cron: the policy compares it with today's date in Athens.
 - Student: read when `release_on` has arrived **and** they are in a
   non-archived class of that grade and not withdrawn, through a `SECURITY DEFINER` helper like
   `is_student_of_class`.
-- Parents and signed-out visitors: nothing.
+- Parent: what their children see - read when `release_on` has arrived and
+  a child of theirs is in a non-archived class of that grade and not
+  withdrawn (`is_parent_of_library_class`, added 2026-12-19).
+- Signed-out visitors: nothing.
 - Only the sync route (service role) inserts rows or changes file details.
 
 **Grades.** `classes.grade` maps to the library's keys: `gym_a/b/c` → `g7/g8/g9`,
@@ -186,7 +189,9 @@ reviewed before any student sees the library.
 
 1. **A release reaches the whole grade**, not chosen classes. If two classes of
    one grade sit the same test on different days, release it after the second.
-2. **Parents have no access**, though they do see class files.
+2. **Parents have no access**, though they do see class files. *Changed
+   2026-12-19: parents see what their children see
+   (`/parent-dashboard/library`, `*_parent-library-access.sql`).*
 3. **First upload:** the 32 worksheets, books and similar marked `students` start
    released; the 24 tests and exams and all solutions start hidden.
 

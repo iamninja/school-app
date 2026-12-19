@@ -107,6 +107,17 @@ describe("ParentDashboard", () => {
     vi.clearAllMocks();
   });
 
+  it("links to the library, except in the demo", () => {
+    const { unmount } = render(<ParentDashboard {...baseProps} />);
+    expect(screen.getByRole("link", { name: /Βιβλιοθήκη/ })).toHaveAttribute(
+      "href",
+      "/parent-dashboard/library",
+    );
+    unmount();
+    render(<ParentDashboard {...baseProps} demoMode />);
+    expect(screen.queryByRole("link", { name: /Βιβλιοθήκη/ })).not.toBeInTheDocument();
+  });
+
   it("shows the parent name and student information", () => {
     render(<ParentDashboard {...baseProps} />);
 

@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${to}`);
   }),
 }));
-vi.mock("@/components/student-library", () => ({ StudentLibrary: () => null }));
+vi.mock("@/components/portal-library", () => ({ PortalLibrary: () => null }));
 
 /** The signed-in user's own client: it answers what row-level security would let them read. */
 function fakeClient({ user = true, student = true, rows = [] as Record<string, unknown>[] } = {}) {

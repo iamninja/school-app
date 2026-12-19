@@ -3,7 +3,7 @@
 
 /**
  * Which library grade a class's students see. Keep in step with
- * is_student_of_library_class in supabase/migrations/*_library-files.sql,
+ * library_class_of_grade in supabase/migrations/*_parent-library-access.sql,
  * which is what enforces it (tests/library.test.ts compares the two).
  */
 export const LIBRARY_CLASS_BY_GRADE: Readonly<Record<string, string>> = {

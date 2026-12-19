@@ -14,7 +14,8 @@ const LIST_COLUMNS =
 /**
  * The library files this user may see, with covers signed for the hour.
  * Row-level security decides which: every file for the teacher, released
- * files of their own grade for a student, none for anyone else.
+ * files of their own grade for a student, of their children's grades for a
+ * parent, none for anyone else.
  */
 export async function listLibraryFiles(supabase: SupabaseServerClient, now: Date = new Date()): Promise<LibraryListing> {
   type Row = Omit<LibraryFile, "thumb_url"> & { thumb_key: string | null };

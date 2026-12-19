@@ -17,7 +17,7 @@ describe("library grades", () => {
       .sort()
       .findLast((name) =>
         readFileSync(path.join(dir, name), "utf8").includes(
-          "function public.is_student_of_library_class(class_key_param",
+          "function public.library_class_of_grade(grade_param",
         ),
       );
     const sql = readFileSync(path.join(dir, file!), "utf8");

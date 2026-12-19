@@ -85,6 +85,7 @@ export default defineConfig({
       "tests/library-sync-route.test.ts",
       "tests/library-actions.test.ts",
       "tests/library-student-page.test.ts",
+      "tests/library-parent-page.test.ts",
       "tests/teacher-app-library-page.test.ts",
     ],
     // isolate: false previously let files sharing a worker reuse the same

@@ -5,10 +5,11 @@ import { signInAs, serviceClient } from "./helpers";
 import { cleanupFixtures, createFixtures, type Fixtures } from "./fixtures";
 
 /**
- * The library (*_library-files.sql): a student sees a file only once it is
- * released and only for the grade of a class they are in now; parents and
- * guests see nothing; the teacher sees all and may change only the release
- * date, or delete.
+ * The library (*_library-files.sql, *_parent-library-access.sql): a student
+ * sees a file only once it is released and only for the grade of a class
+ * they are in now; their parents see the same; other parents and guests see
+ * nothing; the teacher sees all and may change only the release date, or
+ * delete.
  */
 const PREFIX = "rls-library";
 const addDays = (date: string, days: number) =>
@@ -18,6 +19,7 @@ describe("RLS: library files", () => {
   let fixtures: Fixtures;
   let teacher: Awaited<ReturnType<typeof signInAs>>;
   let parent: Awaited<ReturnType<typeof signInAs>>;
+  let otherParent: Awaited<ReturnType<typeof signInAs>>;
   let student: Awaited<ReturnType<typeof signInAs>>;
   let anon: typeof student;
   let studentUserId: string;
@@ -83,6 +85,7 @@ describe("RLS: library files", () => {
 
     teacher = await signInAs(fixtures.teacherA.email, fixtures.password);
     parent = await signInAs(fixtures.parentA1.email, fixtures.password);
+    otherParent = await signInAs(fixtures.parentB1.email, fixtures.password);
     student = await signInAs(email, fixtures.password);
     anon = createClient(process.env.LOCAL_SUPABASE_URL!, process.env.LOCAL_SUPABASE_ANON_KEY!, {
       auth: { autoRefreshToken: false, persistSession: false },
@@ -102,21 +105,45 @@ describe("RLS: library files", () => {
   it("shows nothing from an archived class, a class with no grade, or after withdrawal", async () => {
     await setClass({ archived_at: new Date().toISOString() });
     expect(await seenBy(student)).toEqual([]);
+    expect(await seenBy(parent)).toEqual([]);
     await setClass({ archived_at: null, grade: null });
     expect(await seenBy(student)).toEqual([]);
+    expect(await seenBy(parent)).toEqual([]);
     await setClass({ grade: "lyk_c" });
     await admin
       .from("students")
       .update({ withdrawn_at: new Date().toISOString() })
       .eq("id", fixtures.studentA.id);
     expect(await seenBy(student)).toEqual([]);
+    expect(await seenBy(parent)).toEqual([]);
     await admin.from("students").update({ withdrawn_at: null }).eq("id", fixtures.studentA.id);
     expect(await seenBy(student)).toEqual(["released", "today"]);
+    expect(await seenBy(parent)).toEqual(["released", "today"]);
   });
 
-  it("shows the teacher everything, and parents and guests nothing", async () => {
+  it("shows a parent what their child sees, and another family's parent nothing", async () => {
+    expect(await seenBy(parent)).toEqual(["released", "today"]);
+    expect(await seenBy(otherParent)).toEqual([]);
+  });
+
+  it("keeps parents from releasing or deleting", async () => {
+    await parent
+      .from("library_files")
+      .update({ release_on: addDays(today, 30) })
+      .eq("name", `${PREFIX}-released`);
+    await parent.from("library_files").delete().eq("name", `${PREFIX}-released`);
+    expect(await seenBy(teacher)).toContain("released");
+    const { data } = await admin
+      .from("library_files")
+      .select("release_on")
+      .eq("name", `${PREFIX}-released`)
+      .eq("variant", "main")
+      .single();
+    expect(data?.release_on).toBe(addDays(today, -1));
+  });
+
+  it("shows the teacher everything, and guests nothing", async () => {
     expect(await seenBy(teacher)).toHaveLength(6);
-    expect(await seenBy(parent)).toEqual([]);
     expect(await seenBy(anon)).toEqual([]);
   });
 
