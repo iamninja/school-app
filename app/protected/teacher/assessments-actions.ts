@@ -7,6 +7,15 @@ import { notifyAfterResponse } from "@/lib/push/hooks";
 import { assessmentWhen } from "@/lib/push/values";
 import { athensToday } from "@/lib/push/athens-time";
 import { isAssessmentAssignmentLate } from "@/lib/assessment-status";
+import {
+  MAX_SYLLABUS_ITEMS,
+  resolveSyllabus,
+  toSyllabusBooks,
+  type StoredSyllabusItem,
+  type SyllabusBook,
+  type SyllabusPick,
+} from "@/lib/assessments/syllabus";
+import { loadSyllabusBookRows, loadSyllabusBookRowsById } from "@/lib/library/syllabus-books";
 import type {
   Assessment,
   AssessmentInput,
@@ -19,7 +28,7 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
 const ASSESSMENT_COLUMNS =
   "id, kind, title, description, max_score, duration_minutes, scheduled_date, " +
-  "scheduled_time, deadline_at, class_id, class_name, grade, notifications_disabled, created_at";
+  "scheduled_time, deadline_at, class_id, class_name, grade, notifications_disabled, syllabus, created_at";
 
 // Kept in sync with lib/class-grades.ts's CLASS_GRADES codes (also the
 // DB's own CHECK constraint) - validated here so an invalid value comes
@@ -210,6 +219,37 @@ function toTeacherAssignmentRow(
 // CHECK constraints - these checks exist to turn a raw Postgres
 // constraint violation into a readable ExpectedError before it ever
 // reaches the database.
+/**
+ * The picked ύλη as stored: checked, then resolved against the books so
+ * label, title and page come from the library, never from the client.
+ */
+async function resolveSyllabusInput(
+  supabase: SupabaseServerClient,
+  picks: SyllabusPick[],
+): Promise<StoredSyllabusItem[]> {
+  if (!Array.isArray(picks)) throw new ExpectedError("Pick the ύλη again");
+  if (picks.length > MAX_SYLLABUS_ITEMS) {
+    throw new ExpectedError(`Pick at most ${MAX_SYLLABUS_ITEMS} chapters and sections`);
+  }
+  const valid = picks.filter(
+    (pick) =>
+      pick !== null &&
+      typeof pick === "object" &&
+      typeof pick.fileId === "string" &&
+      (pick.kind === "chapter" || pick.kind === "section") &&
+      typeof pick.key === "string",
+  );
+  const rows = await loadSyllabusBookRowsById(supabase, [...new Set(valid.map((pick) => pick.fileId))]);
+  return resolveSyllabus(rows, valid);
+}
+
+/** The books of a grade the ύλη can be picked from (none when there are none). */
+export async function loadSyllabusBooksAction(grade: string): Promise<SyllabusBook[]> {
+  const { supabase } = await requireTeacherSession();
+  if (!VALID_GRADES.has(grade)) return [];
+  return toSyllabusBooks(await loadSyllabusBookRows(supabase, grade));
+}
+
 function validateAssessmentFields(
   input: AssessmentInput,
 ): Record<string, unknown> {
@@ -367,6 +407,7 @@ export async function createAssessmentAction(input: AssessmentInput): Promise<{
   row.class_id = null;
   row.class_name = null;
   row.notifications_disabled = input.notificationsDisabled === true;
+  row.syllabus = input.syllabus ? await resolveSyllabusInput(supabase, input.syllabus) : [];
 
   // Ownership re-validation: ownership of class_id/studentIds is never
   // trusted from the client - both branches re-fetch scoped by
@@ -484,6 +525,9 @@ export async function updateAssessmentAction(
   const row = validateAssessmentFields(input);
   if (input.notificationsDisabled !== undefined) {
     row.notifications_disabled = input.notificationsDisabled;
+  }
+  if (input.syllabus !== undefined) {
+    row.syllabus = await resolveSyllabusInput(supabase, input.syllabus);
   }
 
   const { data, error } = await supabase

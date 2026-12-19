@@ -53,6 +53,7 @@ export default defineConfig({
       "tests/site-settings-actions.test.ts",
       "tests/seasonal-favicon-route.test.ts",
       "tests/assessments-actions.test.ts",
+      "tests/assessment-syllabus.test.ts",
       "tests/billing-actions.test.ts",
       "tests/cron-monthly-charges-route.test.ts",
       "tests/healthchecks.test.ts",

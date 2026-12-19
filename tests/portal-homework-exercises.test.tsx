@@ -21,6 +21,17 @@ describe("PortalHomeworkExercises", () => {
     expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
+  it("names the list for an assessment's ύλη", () => {
+    render(
+      <PortalHomeworkExercises
+        exercises={[{ label: "Κεφ. Εξισώσεις", page: 10, href: "/api/library/b1#page=10" }]}
+        listLabel="Ύλη στο βιβλίο"
+      />,
+    );
+    expect(screen.getByRole("list", { name: "Ύλη στο βιβλίο" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Κεφ\. Εξισώσεις/ })).toHaveAttribute("href", "/api/library/b1#page=10");
+  });
+
   it("shows nothing without exercises", () => {
     const { container } = render(<PortalHomeworkExercises exercises={[]} />);
     expect(container).toBeEmptyDOMElement();

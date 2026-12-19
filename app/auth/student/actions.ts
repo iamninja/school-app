@@ -2,6 +2,7 @@
 
 import { PORTAL_CLASS_FILE_COLUMNS, portalClassFiles } from "@/lib/class-files";
 import { homeworkExerciseLinks } from "@/lib/homework/links";
+import { assessmentSyllabusLinks } from "@/lib/assessments/links";
 import { hourIncludes } from "@/lib/class-hours";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { practiceSummary, sanitizeProgress } from "@/lib/practice-progress";
@@ -391,21 +392,24 @@ export async function getStudentDashboardDataAction(): Promise<
   const { data: assessmentAssignmentRows } = await supabase
     .from("assessment_assignments")
     .select(
-      "id, assessment_id, kind, effective_scheduled_date, effective_scheduled_time, effective_deadline_at, taken_at, status, score, teacher_comment, graded_paper_url, assessments(title, max_score, class_id, class_name, description)",
+      "id, assessment_id, kind, effective_scheduled_date, effective_scheduled_time, effective_deadline_at, taken_at, status, score, teacher_comment, graded_paper_url, assessments(title, max_score, class_id, class_name, description, syllabus)",
     )
     .eq("student_id", student.id)
     .order("created_at", { ascending: false });
 
-  const assessments: AssessmentSummary[] = (
-    (assessmentAssignmentRows as unknown as
-      | AssessmentAssignmentWithAssessment[]
-      | null) ?? []
-  ).map((row) => ({
+  const assessmentRows =
+    (assessmentAssignmentRows as unknown as AssessmentAssignmentWithAssessment[] | null) ?? [];
+  const syllabusLinks = await assessmentSyllabusLinks(
+    supabase,
+    assessmentRows.map((row) => ({ id: row.assessment_id, syllabus: row.assessments.syllabus })),
+  );
+  const assessments: AssessmentSummary[] = assessmentRows.map((row) => ({
     id: row.id,
     assessmentId: row.assessment_id,
     kind: row.kind,
     title: row.assessments.title,
     description: row.assessments.description,
+    syllabus: syllabusLinks.get(row.assessment_id),
     className: row.assessments.class_name,
     maxScore: row.assessments.max_score,
     effectiveScheduledDate: row.effective_scheduled_date,

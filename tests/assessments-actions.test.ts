@@ -754,3 +754,105 @@ describe("checkGradedPaperLinkAction", () => {
     });
   });
 });
+
+describe("assessment ύλη from the books", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireTeacher).mockResolvedValue(undefined);
+  });
+
+  const BOOK_ROW = {
+    id: "book",
+    name: "book-g9-math",
+    subject_key: "math",
+    subject_label: "Μαθηματικά",
+    title: "Μαθηματικά",
+    chapters: [{ key: "eq", title: "Εξισώσεις", from: 10, to: 30 }],
+    exercises: [{ section: "3.1", title: "Η εξίσωση αx+β=0", page: 12 }],
+  };
+
+  const writtenRow = (client: ReturnType<typeof createMockSupabaseClient>, method: "insert" | "update") =>
+    client.from.mock.results
+      .filter((_, i) => client.from.mock.calls[i][0] === "assessments")
+      .map((r) => r.value[method].mock.calls[0]?.[0])
+      .find(Boolean);
+
+  it("stores the picks with label, title and page from the book, dropping unknown ones", async () => {
+    const client = createMockSupabaseClient({
+      library_files: { data: [BOOK_ROW], error: null },
+      students: { data: [{ id: "student-1" }], error: null },
+      assessments: { data: ASSESSMENT_ROW, error: null },
+      assessment_assignments: {
+        data: [{ id: "a1", student_id: "student-1", students: { first_name: "Ada", last_name: "L" } }],
+        error: null,
+      },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createAssessmentAction({
+      ...SHORT_ASSESSMENT_INPUT,
+      studentIds: ["student-1"],
+      syllabus: [
+        { fileId: "book", kind: "section", key: "3.1" },
+        { fileId: "book", kind: "chapter", key: "eq" },
+        { fileId: "book", kind: "section", key: "8.8" },
+      ],
+    });
+
+    expect(writtenRow(client, "insert").syllabus).toEqual([
+      { file_id: "book", kind: "chapter", key: "eq", label: "Εξισώσεις", title: null, page: 10 },
+      { file_id: "book", kind: "section", key: "3.1", label: "3.1", title: "Η εξίσωση αx+β=0", page: 12 },
+    ]);
+  });
+
+  it("stores an empty ύλη when none is picked", async () => {
+    const client = createMockSupabaseClient({
+      students: { data: [{ id: "student-1" }], error: null },
+      assessments: { data: ASSESSMENT_ROW, error: null },
+      assessment_assignments: { data: [], error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createAssessmentAction({ ...SHORT_ASSESSMENT_INPUT, studentIds: ["student-1"] });
+    expect(writtenRow(client, "insert").syllabus).toEqual([]);
+  });
+
+  it("refuses more than 50 picks", async () => {
+    const client = createMockSupabaseClient({});
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(
+      createAssessmentAction({
+        ...SHORT_ASSESSMENT_INPUT,
+        studentIds: ["student-1"],
+        syllabus: Array.from({ length: 51 }, (_, i) => ({ fileId: "book", kind: "section" as const, key: `${i}` })),
+      }),
+    ).rejects.toThrow(ExpectedError);
+  });
+
+  it("replaces the stored ύλη on update when one is sent, and keeps it when none is", async () => {
+    const sent = createMockSupabaseClient({
+      library_files: { data: [BOOK_ROW], error: null },
+      assessments: [
+        { data: { id: "assessment-1", kind: "short_assessment" }, error: null },
+        { data: ASSESSMENT_ROW, error: null },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(sent as never);
+    await updateAssessmentAction("assessment-1", {
+      ...SHORT_ASSESSMENT_INPUT,
+      syllabus: [{ fileId: "book", kind: "section", key: "3.1" }],
+    });
+    expect(writtenRow(sent, "update").syllabus).toHaveLength(1);
+
+    const kept = createMockSupabaseClient({
+      assessments: [
+        { data: { id: "assessment-1", kind: "short_assessment" }, error: null },
+        { data: ASSESSMENT_ROW, error: null },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(kept as never);
+    await updateAssessmentAction("assessment-1", { ...SHORT_ASSESSMENT_INPUT });
+    expect(writtenRow(kept, "update")).not.toHaveProperty("syllabus");
+  });
+});
