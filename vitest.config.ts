@@ -42,6 +42,7 @@ export default defineConfig({
       "tests/student-dashboard-quiz-actions.test.ts",
       "tests/parent-actions.test.ts",
       "tests/student-actions.test.ts",
+      "tests/homework-links.test.ts",
       "tests/business-settings-actions.test.ts",
       "tests/receipt-actions.test.ts",
       "tests/mydata-invoice-xml.test.ts",

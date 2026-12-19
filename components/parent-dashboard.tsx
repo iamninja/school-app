@@ -32,7 +32,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MathText } from "@/components/math-text";
-import { PortalClassFilesCard, PortalHomeworkFiles } from "@/components/portal-class-files";
+import {
+  PortalClassFilesCard,
+  PortalHomeworkExercises,
+  PortalHomeworkFiles,
+} from "@/components/portal-class-files";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
 import { IrisPayBox } from "@/components/iris-pay-box";
 import { PayOnlineDialog } from "@/components/pay-online-dialog";
@@ -263,6 +267,7 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
+      <PortalHomeworkExercises exercises={item.exercises} />
       <PortalHomeworkFiles files={item.files} />
     </div>
   );

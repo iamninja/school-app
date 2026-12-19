@@ -28,7 +28,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StudentQuizPanel } from "@/components/student-quiz-panel";
-import { PortalClassFilesCard, PortalHomeworkFiles } from "@/components/portal-class-files";
+import {
+  PortalClassFilesCard,
+  PortalHomeworkExercises,
+  PortalHomeworkFiles,
+} from "@/components/portal-class-files";
 import { PortalPracticeCard } from "@/components/practice/portal-practice-card";
 import type { PracticeSummary } from "@/lib/practice-progress";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
@@ -234,6 +238,7 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
+      <PortalHomeworkExercises exercises={item.exercises} />
       <PortalHomeworkFiles files={item.files} />
     </div>
   );
