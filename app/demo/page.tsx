@@ -5,10 +5,15 @@ import { GraduationCap, Users } from "lucide-react";
 
 import { StudentDashboard } from "@/components/student-dashboard";
 import { ParentDashboard } from "@/components/parent-dashboard";
+import { PortalLibrary } from "@/components/portal-library";
 import {
+  DEMO_LIBRARY_TODAY,
   DEMO_PARENT_DASHBOARD,
+  DEMO_PARENT_LIBRARY,
   DEMO_STUDENT_DASHBOARD,
+  DEMO_STUDENT_LIBRARY,
   DEMO_STUDENT_QUIZ_REVIEWS,
+  demoLibraryHref,
 } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
 
@@ -22,24 +27,42 @@ type DemoView = "student" | "parent";
  */
 export default function DemoPage() {
   const [view, setView] = React.useState<DemoView>("student");
+  // The library opens in place of the dashboard: the demo has no other pages.
+  const [library, setLibrary] = React.useState(false);
+  const showLibrary = (open: boolean) => {
+    setLibrary(open);
+    window.scrollTo({ top: 0 });
+  };
+  const switchView = (next: DemoView) => {
+    setView(next);
+    setLibrary(false);
+  };
 
   return (
     <div className="relative">
-      {view === "student" ? (
+      {library ? (
+        <PortalLibrary
+          role={view}
+          files={view === "student" ? DEMO_STUDENT_LIBRARY : DEMO_PARENT_LIBRARY}
+          today={DEMO_LIBRARY_TODAY}
+          demo={{ onBack: () => showLibrary(false), hrefFor: demoLibraryHref }}
+        />
+      ) : view === "student" ? (
         <StudentDashboard
           {...DEMO_STUDENT_DASHBOARD}
           demoMode
           demoReviews={DEMO_STUDENT_QUIZ_REVIEWS}
+          onOpenDemoLibrary={() => showLibrary(true)}
         />
       ) : (
-        <ParentDashboard {...DEMO_PARENT_DASHBOARD} demoMode />
+        <ParentDashboard {...DEMO_PARENT_DASHBOARD} demoMode onOpenDemoLibrary={() => showLibrary(true)} />
       )}
 
       <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2">
         <div className="flex items-center gap-1 rounded-full border border-border bg-card p-1 shadow-lg">
           <button
             type="button"
-            onClick={() => setView("student")}
+            onClick={() => switchView("student")}
             className={cn(
               "flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
               view === "student"
@@ -52,7 +75,7 @@ export default function DemoPage() {
           </button>
           <button
             type="button"
-            onClick={() => setView("parent")}
+            onClick={() => switchView("parent")}
             className={cn(
               "flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
               view === "parent"

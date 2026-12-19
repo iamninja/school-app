@@ -118,6 +118,14 @@ describe("ParentDashboard", () => {
     expect(screen.queryByRole("link", { name: /Βιβλιοθήκη/ })).not.toBeInTheDocument();
   });
 
+  it("opens the demo's library in place when the demo asks for it", () => {
+    const onOpenDemoLibrary = vi.fn();
+    render(<ParentDashboard {...baseProps} demoMode onOpenDemoLibrary={onOpenDemoLibrary} />);
+    expect(screen.queryByRole("link", { name: /Βιβλιοθήκη/ })).not.toBeInTheDocument();
+    screen.getByRole("button", { name: /Βιβλιοθήκη/ }).click();
+    expect(onOpenDemoLibrary).toHaveBeenCalledOnce();
+  });
+
   it("shows the parent name and student information", () => {
     render(<ParentDashboard {...baseProps} />);
 

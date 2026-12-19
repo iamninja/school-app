@@ -75,22 +75,37 @@ export function PortalHomeworkFiles({ files }: { files?: ClassFileSummary[] }) {
 }
 
 /** A homework item's picked exercises, each opening the book at its page. */
-export function PortalHomeworkExercises({ exercises }: { exercises?: HomeworkExerciseLink[] }) {
+const EXERCISE_WORDS = {
+  el: { list: "Ασκήσεις στο βιβλίο", open: (page: number) => `Άνοιγμα στη σελίδα ${page}`, page: "σ." },
+  en: { list: "Exercises in the book", open: (page: number) => `Open at page ${page}`, page: "p." },
+};
+
+export function PortalHomeworkExercises({
+  exercises,
+  locale = "el",
+}: {
+  exercises?: HomeworkExerciseLink[];
+  /** "en" only for the English demo (app/demo-en). */
+  locale?: keyof typeof EXERCISE_WORDS;
+}) {
   if (!exercises || exercises.length === 0) return null;
+  const words = EXERCISE_WORDS[locale];
   return (
-    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Ασκήσεις στο βιβλίο">
+    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={words.list}>
       {exercises.map((item) => (
         <li key={`${item.href}|${item.label}`}>
           <a
             href={item.href}
             target="_blank"
             rel="noopener noreferrer"
-            title={`Άνοιγμα στη σελίδα ${item.page}`}
+            title={words.open(item.page)}
             className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border/70 bg-background/60 px-2.5 text-xs font-medium tabular-nums transition hover:border-brand/50 hover:bg-brand/5"
           >
             <BookOpenIcon className="size-3.5 shrink-0 text-brand" aria-hidden="true" />
             {item.label}
-            <span className="font-normal text-muted-foreground">σ. {item.page}</span>
+            <span className="font-normal text-muted-foreground">
+              {words.page} {item.page}
+            </span>
           </a>
         </li>
       ))}

@@ -25,6 +25,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StudentQuizPanel } from "@/components/student-quiz-panel";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
+import { PortalHomeworkExercises } from "@/components/portal-class-files";
+import { PortalLibraryCard } from "@/components/portal-library-card";
 import { PortalPracticeCard } from "@/components/practice/portal-practice-card";
 import type { PracticeSummary } from "@/lib/practice-progress";
 import { PortalUpcomingCard } from "@/components/portal-upcoming-card";
@@ -96,6 +98,8 @@ type StudentDashboardEnProps = {
   homework: HomeworkSummary[];
   practice?: PracticeSummary;
   demoMode?: boolean;
+  /** The demo: show its sample library (app/demo-en). */
+  onOpenDemoLibrary?: () => void;
   demoReviews?: Record<string, QuizAttemptReview>;
 };
 
@@ -227,6 +231,7 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
+      <PortalHomeworkExercises exercises={item.exercises} locale="en" />
     </div>
   );
 }
@@ -525,6 +530,18 @@ export function StudentDashboardEn(props: StudentDashboardEnProps) {
                 </CardContent>
               </Card>
             </div>
+
+            {props.onOpenDemoLibrary ? (
+              <div className="space-y-3">
+                <SectionLabel>Materials</SectionLabel>
+                <PortalLibraryCard
+                  href="/student-dashboard/library"
+                  onOpen={props.onOpenDemoLibrary}
+                  title="Library"
+                  description="Worksheets, tests and books for your grade"
+                />
+              </div>
+            ) : null}
           </div>
 
           {/* Right column */}

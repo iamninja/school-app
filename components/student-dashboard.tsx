@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { format } from "date-fns";
 import { el } from "date-fns/locale";
 import {
@@ -12,7 +11,6 @@ import {
   ClipboardListIcon,
   ClockIcon,
   ExternalLinkIcon,
-  LibraryBigIcon,
   UserRound,
 } from "lucide-react";
 
@@ -23,6 +21,7 @@ import {
   StatTile,
 } from "@/components/portal-shell";
 import { InstallAppCard } from "@/components/install-app-card";
+import { PortalLibraryCard } from "@/components/portal-library-card";
 import { NotificationsCard } from "@/components/notifications-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -100,6 +99,8 @@ type StudentDashboardProps = {
   files?: ClassFileSummary[];
   practice?: PracticeSummary;
   demoMode?: boolean;
+  /** The demo: show its sample library (app/demo). */
+  onOpenDemoLibrary?: () => void;
   demoReviews?: Record<string, QuizAttemptReview>;
 };
 
@@ -553,21 +554,12 @@ export function StudentDashboard(props: StudentDashboardProps) {
             <div className="space-y-3">
               <SectionLabel>Αρχεία</SectionLabel>
               <PortalClassFilesCard files={props.files} />
-              {props.demoMode ? null : (
-                <Link
+              {props.demoMode && !props.onOpenDemoLibrary ? null : (
+                <PortalLibraryCard
                   href="/student-dashboard/library"
-                  className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-brand/60"
-                >
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
-                    <LibraryBigIcon className="size-5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-semibold">Βιβλιοθήκη</span>
-                    <span className="block text-sm text-muted-foreground">
-                      Φυλλάδια, τεστ και βιβλία για την τάξη σου
-                    </span>
-                  </span>
-                </Link>
+                  onOpen={props.demoMode ? props.onOpenDemoLibrary : undefined}
+                  description="Φυλλάδια, τεστ και βιβλία για την τάξη σου"
+                />
               )}
             </div>
           </div>
