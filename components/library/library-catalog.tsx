@@ -58,10 +58,19 @@ export type CatalogText = {
   isNew: string;
   open: (title: string) => string;
   status?: Record<Exclude<StatusFilter, "all">, string>;
+  /** Another language's names for the grades and type filters (the English demo); Greek otherwise. */
+  classNames?: Readonly<Record<string, { label: string; short: string }>>;
+  typeNames?: Readonly<Record<string, string>>;
+  /** Defaults to el-GR. */
+  dateLocale?: string;
 };
 
-const dateFormat = new Intl.DateTimeFormat("el-GR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const formatDate = (iso: string) => dateFormat.format(new Date(`${iso}T00:00:00Z`));
+const formatDate = (iso: string, locale = "el-GR") =>
+  new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
+    new Date(`${iso}T00:00:00Z`),
+  );
+const classLabelOf = (doc: Pick<LibraryDoc, "classKey" | "classLabel">, text: CatalogText) =>
+  text.classNames?.[doc.classKey]?.label ?? doc.classLabel;
 
 function Chip({
   pressed,
@@ -211,7 +220,7 @@ export function LibraryCatalog({
               </Chip>
               {classes.map((c) => (
                 <Chip key={c.key} pressed={filters.classKey === c.key} onClick={() => set({ classKey: c.key, chapter: "all" })}>
-                  {c.short}
+                  {text.classNames?.[c.key]?.short ?? c.short}
                 </Chip>
               ))}
             </ChipRow>
@@ -223,7 +232,7 @@ export function LibraryCatalog({
             </Chip>
             {types.map((t) => (
               <Chip key={t.key} pressed={filters.type === t.key} onClick={() => set({ type: t.key })}>
-                {t.label}
+                {text.typeNames?.[t.key] ?? t.label}
               </Chip>
             ))}
           </ChipRow>
@@ -304,7 +313,7 @@ export function LibraryCatalog({
                     <h3 className="col-span-full -mb-2 mt-3 flex flex-wrap items-baseline gap-x-2.5 border-b-2 border-border pb-2 text-lg font-semibold">
                       {entry.group!.title}
                       <span className="text-sm font-medium text-muted-foreground">
-                        {entry.doc.classLabel} · {entry.doc.subjectLabel} · {text.files(groupSize)}
+                        {classLabelOf(entry.doc, text)} · {entry.doc.subjectLabel} · {text.files(groupSize)}
                       </span>
                     </h3>
                   ) : null}
@@ -419,11 +428,11 @@ function LibraryCard({
         </div>
       ) : null}
       <div className="text-xs leading-snug text-muted-foreground">
-        {doc.classLabel} · {doc.subjectLabel}
+        {classLabelOf(doc, text)} · {doc.subjectLabel}
         {jumpable || doc.sections.length === 0 ? "" : ` · ${doc.sections.map((s) => s.title).join(", ")}`}
       </div>
       <div className="text-xs leading-snug text-muted-foreground">
-        {doc.typeLabel} · {text.pages(doc.pages)} · {formatDate(doc.date)}
+        {doc.typeLabel} · {text.pages(doc.pages)} · {formatDate(doc.date, text.dateLocale)}
       </div>
       {jumpable && !section ? (
         <details className="text-sm" open={!doc.isBook}>

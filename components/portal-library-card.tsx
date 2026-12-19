@@ -12,11 +12,14 @@ export function PortalLibraryCard({
   href,
   onOpen,
   description,
+  title = "Βιβλιοθήκη",
 }: {
   href: string;
   /** The demo: open the sample library instead of following the link. */
   onOpen?: () => void;
   description: string;
+  /** "Library" in the English demo. */
+  title?: string;
 }) {
   const content = (
     <>
@@ -24,7 +27,7 @@ export function PortalLibraryCard({
         <LibraryBigIcon className="size-5" aria-hidden="true" />
       </span>
       <span className="min-w-0">
-        <span className="block font-semibold">Βιβλιοθήκη</span>
+        <span className="block font-semibold">{title}</span>
         <span className="block text-sm text-muted-foreground">{description}</span>
       </span>
     </>

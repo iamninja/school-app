@@ -57,7 +57,7 @@ const demoFile = (
 
 // Pages cut from the real Β΄ Γυμνασίου book, and whole files.
 const g8 = { class_key: "g8", subject_key: "math", subject_label: "Μαθηματικά" } as const;
-const NIKOS_LIBRARY: LibraryFile[] = [
+export const DEMO_LIBRARY_G8: LibraryFile[] = [
   demoFile("book-g8-math", {
     ...g8,
     type_key: "book",
@@ -102,7 +102,7 @@ const NIKOS_LIBRARY: LibraryFile[] = [
 
 // Pages cut from the real Α΄ Λυκείου books, and two whole files.
 const g10 = { class_key: "g10", subject_key: "algebra", subject_label: "Άλγεβρα" } as const;
-const MARIA_LIBRARY: LibraryFile[] = [
+export const DEMO_LIBRARY_G10: LibraryFile[] = [
   demoFile("book-g10-algebra", {
     ...g10,
     type_key: "book",
@@ -160,8 +160,8 @@ const MARIA_LIBRARY: LibraryFile[] = [
 ];
 
 /** What the demo student sees (his grade) and what the parent sees (both children's). */
-export const DEMO_STUDENT_LIBRARY = NIKOS_LIBRARY;
-export const DEMO_PARENT_LIBRARY = [...NIKOS_LIBRARY, ...MARIA_LIBRARY];
+export const DEMO_STUDENT_LIBRARY = DEMO_LIBRARY_G8;
+export const DEMO_PARENT_LIBRARY = [...DEMO_LIBRARY_G8, ...DEMO_LIBRARY_G10];
 export const DEMO_LIBRARY_TODAY = isoDate(0);
 
 const monthName = (dayOffset: number) =>

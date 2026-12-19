@@ -31,6 +31,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MathText } from "@/components/math-text";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
+import { PortalHomeworkExercises } from "@/components/portal-class-files";
+import { PortalLibraryCard } from "@/components/portal-library-card";
 import { ParentPracticeCard } from "@/components/practice/parent-practice-card";
 import { PortalUpcomingCard } from "@/components/portal-upcoming-card";
 import { ReceiptDocument } from "@/components/receipt-document";
@@ -88,6 +90,8 @@ type ParentDashboardEnProps = {
   receipts: ParentDashboardData["receipts"];
   business: ParentDashboardData["business"];
   demoMode?: boolean;
+  /** The demo: show its sample library (app/demo-en). */
+  onOpenDemoLibrary?: () => void;
 };
 
 const DAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -252,6 +256,7 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
+      <PortalHomeworkExercises exercises={item.exercises} locale="en" />
     </div>
   );
 }
@@ -997,6 +1002,22 @@ export function ParentDashboardEn(props: ParentDashboardEnProps) {
           <div className="space-y-3">
             <SectionLabel>Your child</SectionLabel>
             <ChildSection {...props.kids[0]} />
+          </div>
+        ) : null}
+
+        {props.kids.length > 0 && props.onOpenDemoLibrary ? (
+          <div className="space-y-3">
+            <SectionLabel>Materials</SectionLabel>
+            <PortalLibraryCard
+              href="/parent-dashboard/library"
+              onOpen={props.onOpenDemoLibrary}
+              title="Library"
+              description={
+                props.kids.length > 1
+                  ? "Worksheets, tests and books for your children's grades"
+                  : "Worksheets, tests and books for your child's grade"
+              }
+            />
           </div>
         ) : null}
       </div>

@@ -7,6 +7,8 @@ import type {
   Receipt,
   StudentDashboardData,
 } from "@/lib/types/database";
+import type { LibraryFile } from "@/lib/library/catalog";
+import { DEMO_LIBRARY_G10, DEMO_LIBRARY_G8, demoLibraryHref } from "@/lib/demo-data";
 
 /**
  * English counterpart to lib/demo-data.ts, for the public /demo-en preview
@@ -23,6 +25,49 @@ const isoDateTime = (dayOffset: number, hour: number, minute: number) => {
   d.setHours(hour, minute, 0, 0);
   return d.toISOString();
 };
+/**
+ * The library for the English demo: the same sample files as /demo (pages
+ * from the real books, which are in Greek), with English titles and labels.
+ * Alex (10th grade) gets the Α΄ Λυκείου files, Sophie (8th) the Β΄ Γυμνασίου ones.
+ */
+const EN_CHAPTERS: Record<string, string> = {
+  "equations-inequalities": "Equations and inequalities",
+  "areas-pythagoras": "Areas and the Pythagorean theorem",
+  "real-numbers": "Real numbers",
+  roots: "Roots of real numbers",
+  equations: "Equations",
+  triangles: "Triangles",
+};
+const EN_FILES: Record<string, Pick<LibraryFile, "title" | "subject_label" | "type_label">> = {
+  "book-g8-math": { title: "Mathematics, 8th Grade (excerpt)", subject_label: "Mathematics", type_label: "Book" },
+  "worksheet-roots-pythagoras": {
+    title: "Square roots and the Pythagorean theorem",
+    subject_label: "Mathematics",
+    type_label: "Worksheet",
+  },
+  "exam-equations-2026-11-15": { title: "Exam – Equations and inequalities", subject_label: "Mathematics", type_label: "Exam" },
+  "book-g10-algebra": { title: "Algebra, 10th Grade (excerpt)", subject_label: "Algebra", type_label: "Book" },
+  "book-g10-geometry": { title: "Geometry, 10th Grade (excerpt)", subject_label: "Geometry", type_label: "Book" },
+  "worksheet-real-numbers": { title: "Worksheet 1 – Real numbers", subject_label: "Algebra", type_label: "Worksheet" },
+  "exam-real-numbers-2026-11-15": { title: "Exam – Real numbers", subject_label: "Algebra", type_label: "Exam" },
+};
+const inEnglish = (file: LibraryFile): LibraryFile => {
+  const en = EN_FILES[file.name];
+  return {
+    ...file,
+    ...en,
+    title: file.variant === "solutions" ? `${en.title} (Solutions)` : en.title,
+    chapters: file.chapters.map((c) => ({ ...c, title: EN_CHAPTERS[c.key] ?? c.title })),
+  };
+};
+export const DEMO_EN_STUDENT_LIBRARY = DEMO_LIBRARY_G10.map(inEnglish);
+export const DEMO_EN_PARENT_LIBRARY = [...DEMO_LIBRARY_G10, ...DEMO_LIBRARY_G8].map(inEnglish);
+const demoExercise = (file: string, label: string, page: number) => ({
+  label,
+  page,
+  href: demoLibraryHref({ id: file }, page),
+});
+
 const monthName = (dayOffset: number) =>
   format(addDays(today, dayOffset), "MMMM", { locale: enUS });
 // The receipt itself is a Greek legal document (see the receipts comment
@@ -299,8 +344,10 @@ const ALEX: StudentDashboardData = {
     {
       id: "demo-en-homework-algebra-1",
       className: "Algebra II",
-      note: "p. 42, exercises 1-10",
+      // Picked in the teacher app from the class's book: each one opens it at its page.
+      note: "Exercises 3.1.3–7",
       dueDate: isoDate(3),
+      exercises: [3, 4, 5, 6, 7].map((n) => demoExercise("book-g10-algebra", `3.1.${n}`, 4)),
     },
   ],
 };
@@ -620,35 +667,35 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
     id: "demo-en-student-sophie",
     firstName: "Sophie",
     lastName: "Johnson",
-    gradeLevel: "6th Grade",
+    gradeLevel: "8th Grade",
     email: null,
     tuitionAmount: 70,
     withdrawnAt: null,
   },
   classes: [
-    { id: "demo-en-class-grade6-math", name: "6th Grade Math", hoursPerWeek: 2, archivedAt: null },
+    { id: "demo-en-class-grade8-math", name: "8th Grade Math", hoursPerWeek: 2, archivedAt: null },
   ],
   schedules: [
-    { class_id: "demo-en-class-grade6-math", day: "Tue", time: "16:00" },
-    { class_id: "demo-en-class-grade6-math", day: "Thu", time: "16:00" },
+    { class_id: "demo-en-class-grade8-math", day: "Tue", time: "16:00" },
+    { class_id: "demo-en-class-grade8-math", day: "Thu", time: "16:00" },
   ],
   attendance: [
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-3), status: "present" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-5), status: "present" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-10), status: "present" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-12), status: "late" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-17), status: "present" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-19), status: "present" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-24), status: "absent" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-31), status: "present" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-38), status: "present" },
-    { class_id: "demo-en-class-grade6-math", class_name: "6th Grade Math", attendance_date: isoDate(-45), status: "late" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-3), status: "present" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-5), status: "present" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-10), status: "present" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-12), status: "late" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-17), status: "present" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-19), status: "present" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-24), status: "absent" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-31), status: "present" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-38), status: "present" },
+    { class_id: "demo-en-class-grade8-math", class_name: "8th Grade Math", attendance_date: isoDate(-45), status: "late" },
   ],
   quizzes: [
     {
       id: "demo-en-quiz-fractions",
-      title: "Working with Fractions",
-      className: "6th Grade Math",
+      title: "Rational Numbers",
+      className: "8th Grade Math",
       completed: true,
       score: 19,
       maxScore: 20,
@@ -661,8 +708,8 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
     },
     {
       id: "demo-en-quiz-sophie-decimals",
-      title: "Decimal Numbers",
-      className: "6th Grade Math",
+      title: "Algebraic Expressions",
+      className: "8th Grade Math",
       completed: true,
       score: 16,
       maxScore: 20,
@@ -676,8 +723,8 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
     },
     {
       id: "demo-en-quiz-sophie-geometry",
-      title: "Geometric Shapes",
-      className: "6th Grade Math",
+      title: "Square Roots",
+      className: "8th Grade Math",
       completed: true,
       score: 20,
       maxScore: 20,
@@ -690,8 +737,8 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
     },
     {
       id: "demo-en-quiz-sophie-equations",
-      title: "Simple Equations",
-      className: "6th Grade Math",
+      title: "Linear Equations",
+      className: "8th Grade Math",
       completed: true,
       score: 17,
       maxScore: 20,
@@ -705,8 +752,8 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
     },
     {
       id: "demo-en-quiz-sophie-ratios",
-      title: "Ratios & Proportions",
-      className: "6th Grade Math",
+      title: "The Pythagorean Theorem",
+      className: "8th Grade Math",
       completed: false,
       score: null,
       maxScore: 20,
@@ -725,8 +772,8 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
       event_date: isoDate(3),
       start_time: "16:00",
       end_time: "17:00",
-      class_id: "demo-en-class-grade6-math",
-      class_name: "6th Grade Math",
+      class_id: "demo-en-class-grade8-math",
+      class_name: "8th Grade Math",
       notes: "Getting ready for the test",
     },
   ],
@@ -735,9 +782,9 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
       id: "demo-en-assessment-assignment-sophie-decimals",
       assessmentId: "demo-en-assessment-sophie-decimals",
       kind: "short_assessment",
-      title: "Test: Decimal Numbers",
-      description: "Covers: adding, subtracting, multiplying decimals",
-      className: "6th Grade Math",
+      title: "Test: Algebraic Expressions",
+      description: "Covers: simplifying expressions, substitution",
+      className: "8th Grade Math",
       maxScore: 20,
       effectiveScheduledDate: null,
       effectiveScheduledTime: null,
@@ -752,9 +799,9 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
       id: "demo-en-assessment-assignment-sophie-fractions",
       assessmentId: "demo-en-assessment-sophie-fractions",
       kind: "short_assessment",
-      title: "Test: Fractions",
-      description: "Covers: equivalent fractions, adding fractions",
-      className: "6th Grade Math",
+      title: "Test: Rational Numbers",
+      description: "Covers: operations with signed numbers and fractions",
+      className: "8th Grade Math",
       maxScore: 20,
       effectiveScheduledDate: null,
       effectiveScheduledTime: null,
@@ -769,9 +816,15 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
   homework: [
     {
       id: "demo-en-homework-sophie-math",
-      className: "6th Grade Math",
-      note: "Worksheet 4, problems 1-8",
+      className: "8th Grade Math",
+      note: "Exercises Α1.2.3–6",
       dueDate: isoDate(2),
+      exercises: [
+        demoExercise("book-g8-math", "Α1.2.3", 6),
+        demoExercise("book-g8-math", "Α1.2.4", 6),
+        demoExercise("book-g8-math", "Α1.2.5", 7),
+        demoExercise("book-g8-math", "Α1.2.6", 7),
+      ],
     },
   ],
 };
