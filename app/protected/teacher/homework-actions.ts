@@ -7,6 +7,14 @@ import { notifyAfterResponse } from "@/lib/push/hooks";
 import { formatShortDateEl } from "@/lib/push/athens-time";
 import { shortNote } from "@/lib/push/values";
 import type { Homework, HomeworkInput, TeacherHomeworkListItem } from "@/lib/types/database";
+import {
+  keepMentioned,
+  MAX_HOMEWORK_EXERCISES,
+  sectionLabel,
+  type ExercisePick,
+  type HomeworkExercise,
+} from "@/lib/homework/exercises";
+import type { ExerciseSection } from "@/lib/library/sync";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -58,6 +66,64 @@ function validateHomeworkFields(input: {
   return { note, due_date: input.dueDate || null };
 }
 
+/**
+ * The picked exercises as stored: each checked against its library file
+ * (it must still have that exercise; its page comes from there), then only
+ * those the note still mentions. A pick that no longer matches is dropped,
+ * not an error: the note is what the teacher wrote.
+ */
+async function resolvePicks(
+  supabase: SupabaseServerClient,
+  note: string,
+  picks: ExercisePick[] | undefined,
+): Promise<HomeworkExercise[]> {
+  if (!picks || picks.length === 0) return [];
+  if (!Array.isArray(picks) || picks.length > MAX_HOMEWORK_EXERCISES) {
+    throw new ExpectedError("Too many exercises picked");
+  }
+  const valid = picks.filter(
+    (pick) =>
+      pick &&
+      typeof pick.fileId === "string" &&
+      typeof pick.section === "string" &&
+      Number.isInteger(pick.n),
+  );
+  const fileIds = [...new Set(valid.map((pick) => pick.fileId))];
+  if (fileIds.length === 0) return [];
+
+  const { data, error } = await supabase
+    .from("library_files")
+    .select("id, name, exercises")
+    .in("id", fileIds);
+  if (error) throw error;
+  const files = new Map(
+    ((data ?? []) as { id: string; name: string; exercises: ExerciseSection[] }[]).map((row) => [
+      row.id,
+      row,
+    ]),
+  );
+
+  const resolved: HomeworkExercise[] = [];
+  const seen = new Set<string>();
+  for (const pick of valid) {
+    const key = `${pick.fileId}|${pick.section}|${pick.n}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const file = files.get(pick.fileId);
+    const section = file?.exercises.find((item) => item.section === pick.section);
+    const page = section?.exercises.find(([n]) => n === pick.n)?.[1];
+    if (!file || page === undefined) continue;
+    resolved.push({
+      file_id: file.id,
+      section: pick.section,
+      label: sectionLabel(file.name, pick.section),
+      n: pick.n,
+      page,
+    });
+  }
+  return keepMentioned(note, resolved);
+}
+
 type RawHomeworkRow = Homework & { classes: { name: string } | null };
 
 function toTeacherHomeworkListItem(row: RawHomeworkRow): TeacherHomeworkListItem {
@@ -87,6 +153,7 @@ export async function createHomeworkAction(
   const { supabase, userId } = await requireTeacherSession();
 
   const fields = validateHomeworkFields(input);
+  const exercises = await resolvePicks(supabase, fields.note, input.exercises);
 
   // Ownership re-validation: class_id is never trusted from the client -
   // re-fetched scoped by teacher_id, and this fetch doubles as the
@@ -108,6 +175,7 @@ export async function createHomeworkAction(
       class_id: classRow.id,
       note: fields.note,
       due_date: fields.due_date,
+      exercises,
     })
     .select(HOMEWORK_COLUMNS)
     .single();
@@ -143,7 +211,7 @@ export async function updateHomeworkAction(
 
   const { data: existing, error: existingError } = await supabase
     .from("homework")
-    .select(`${HOMEWORK_COLUMNS}, classes:class_id (name)`)
+    .select(`${HOMEWORK_COLUMNS}, exercises, classes:class_id (name)`)
     .eq("id", homeworkId)
     .eq("teacher_id", userId)
     .maybeSingle();
@@ -152,10 +220,13 @@ export async function updateHomeworkAction(
   }
 
   const fields = validateHomeworkFields(input);
+  // Exercises deleted from the note are dropped with it.
+  const stored = (existing as { exercises?: HomeworkExercise[] | null }).exercises ?? [];
+  const exercises = keepMentioned(fields.note, stored);
 
   const { data: updated, error: updateError } = await supabase
     .from("homework")
-    .update({ note: fields.note, due_date: fields.due_date })
+    .update({ note: fields.note, due_date: fields.due_date, exercises })
     .eq("id", homeworkId)
     .eq("teacher_id", userId)
     .select(HOMEWORK_COLUMNS)

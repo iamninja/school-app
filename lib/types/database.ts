@@ -1052,6 +1052,8 @@ export interface HomeworkInput {
   dueDate?: string | null;
   /** Send the "new homework" notice (default true). */
   notify?: boolean;
+  /** Exercises picked from the class's books (lib/homework/exercises.ts). */
+  exercises?: { fileId: string; section: string; n: number }[];
 }
 
 export interface TeacherHomeworkListItem extends Homework {

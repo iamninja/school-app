@@ -85,6 +85,7 @@ export default async function TeacherAppLessonPage({
           selectedClassId={homeworkView.selectedClassId}
           initialHomework={homeworkView.homework}
           nextLessonDates={homeworkView.nextLessonDates}
+          books={homeworkView.books}
           today={today}
           classPicker={false}
         />
