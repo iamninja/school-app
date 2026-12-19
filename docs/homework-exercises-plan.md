@@ -1,6 +1,6 @@
 # Homework from the book's exercises: plan
 
-Status: agreed 2026-12-19. Step 1 in review.
+Status: agreed 2026-12-19. Step 1 done; step 2 in review.
 
 Homework is almost always a list of exercises from the teacher's own books
 ("Α1.4.25, Α1.4.26", "Άλγεβρα 3.3.30i, 3.3.47"), typed on the phone. The
@@ -35,3 +35,9 @@ instead of typed, and opened at their page.
 - Β΄ Γυμνασίου's extra-exercises book continues the main book's numbering
   (it starts at 1.1.26): that is how it is printed, not a gap.
 - Β΄ Λυκείου has no book in the library yet, so those classes keep typing.
+- Step 2 as built: the picker shows the class grade's books and exercise
+  books (not worksheets). Runs of three or more are written as a range
+  (Α1.4.25–27). `homework.exercises` stores `[{ file_id, section, label, n,
+  page }]`; on save, and when the note is edited, only the exercises the
+  note still mentions are kept (`lib/homework/exercises.ts`). Book letters
+  in sections (Β1.2, 1.Γ) come from modus-meta 0.1.1.

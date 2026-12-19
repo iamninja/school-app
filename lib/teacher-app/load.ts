@@ -49,6 +49,8 @@ import {
   type DayProjection,
 } from "@/lib/teacher-app/day";
 import { normalizeGreekPhone } from "@/lib/teacher-app/phone";
+import { loadPickerBooks } from "@/lib/homework/books";
+import type { PickerBook } from "@/lib/homework/exercises";
 import { isNameDay } from "@/lib/name-days";
 import { lessonTimeLabel, timeToMinutes } from "@/lib/schedule-grid";
 
@@ -439,6 +441,8 @@ export type CompanionHomeworkView = {
   nextLessonDates: string[];
   /** The selected class's posted files (lib/class-files.ts). */
   files: ClassFile[];
+  /** The books the selected class's homework can be picked from. */
+  books: PickerBook[];
 };
 
 export async function loadHomeworkView(
@@ -469,7 +473,9 @@ export async function loadHomeworkView(
 
   let homework: CompanionHomework[] = [];
   let files: ClassFile[] = [];
+  let books: PickerBook[] = [];
   if (selectedClassId) {
+    books = await loadPickerBooks(supabase, teacherId, selectedClassId);
     const { data, error } = await supabase
       .from("homework")
       .select("id, class_id, note, due_date, created_at")
@@ -499,6 +505,7 @@ export async function loadHomeworkView(
     selectedClassId,
     homework,
     files,
+    books,
     nextLessonDates: selectedClassId ? nextLessonDays(selectedClassId, today, projection) : [],
   };
 }

@@ -11,6 +11,7 @@ import {
   updateHomeworkAction,
 } from "@/app/protected/teacher/homework-actions";
 import { NotifyCheckbox } from "@/components/notify-checkbox";
+import { ExercisePicker } from "@/components/teacher-app/exercise-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatCompanionDate, TOAST_TOP } from "@/components/teacher-app/format";
 import type { CompanionClass, CompanionHomework } from "@/lib/teacher-app/load";
 import { addDays } from "@/lib/teacher-app/day";
+import type { ExercisePick, PickerBook } from "@/lib/homework/exercises";
 import { getErrorMessage } from "@/lib/expected-error";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +43,7 @@ export function HomeworkPanel({
   nextLessonDates,
   today,
   classPicker,
+  books = [],
 }: {
   classes: CompanionClass[];
   todayClassIds: string[];
@@ -50,10 +53,14 @@ export function HomeworkPanel({
   nextLessonDates: string[];
   today: string;
   classPicker: boolean;
+  /** The class's books, for picking exercises instead of typing them. */
+  books?: PickerBook[];
 }) {
   const router = useRouter();
   const [homework, setHomework] = useState(initialHomework);
   const [note, setNote] = useState("");
+  // Exercises added from the picker; the server keeps those the note still has.
+  const [picks, setPicks] = useState<ExercisePick[]>([]);
   const [due, setDue] = useState<DueChoice>(nextLessonDates.length > 0 ? "lesson-0" : "none");
   const [pickedDate, setPickedDate] = useState("");
   const [notify, setNotify] = useState(true);
@@ -83,9 +90,11 @@ export function HomeworkPanel({
         note,
         dueDate,
         notify,
+        ...(picks.length > 0 ? { exercises: picks } : {}),
       });
       setHomework((current) => [created, ...current]);
       setNote("");
+      setPicks([]);
       toast.success("Homework set", TOAST_TOP);
     } catch (error) {
       toast.error(getErrorMessage(error, "Couldn't save the homework"), TOAST_TOP);
@@ -157,6 +166,16 @@ export function HomeworkPanel({
             className="text-base"
           />
         </div>
+
+        <ExercisePicker
+          // A fresh picker per class: the books are that class's.
+          key={selectedClass.id}
+          books={books}
+          onAdd={(text, added) => {
+            setNote((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text));
+            setPicks((current) => [...current, ...added]);
+          }}
+        />
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Due</legend>

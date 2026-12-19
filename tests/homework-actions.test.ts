@@ -96,6 +96,63 @@ describe("createHomeworkAction", () => {
     });
   });
 
+  it("stores picked exercises with their page, keeping those the note has", async () => {
+    const client = createMockSupabaseClient({
+      library_files: {
+        data: [
+          {
+            id: "book-a",
+            name: "book-g12-part-a",
+            exercises: [
+              { section: "1.4", title: "Όριο", page: 91, exercises: [[25, 95], [26, 95], [27, 96]] },
+            ],
+          },
+        ],
+        error: null,
+      },
+      classes: { data: CLASS_ROW, error: null },
+      homework: { data: HOMEWORK_ROW, error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createHomeworkAction({
+      classId: "class-1",
+      // 27 was picked, then deleted from the text; 99 isn't in the book.
+      note: "Α1.4.25, Α1.4.26",
+      exercises: [
+        { fileId: "book-a", section: "1.4", n: 25 },
+        { fileId: "book-a", section: "1.4", n: 26 },
+        { fileId: "book-a", section: "1.4", n: 27 },
+        { fileId: "book-a", section: "1.4", n: 99 },
+        { fileId: "gone", section: "1.4", n: 25 },
+      ],
+    });
+
+    const insertCall = client.from.mock.results.find(
+      (r, i) => client.from.mock.calls[i][0] === "homework",
+    )?.value.insert.mock.calls[0][0];
+    expect(insertCall.exercises).toEqual([
+      { file_id: "book-a", section: "1.4", label: "Α1.4", n: 25, page: 95 },
+      { file_id: "book-a", section: "1.4", label: "Α1.4", n: 26, page: 95 },
+    ]);
+  });
+
+  it("stores no exercises for typed homework, without reading the library", async () => {
+    const client = createMockSupabaseClient({
+      classes: { data: CLASS_ROW, error: null },
+      homework: { data: HOMEWORK_ROW, error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await createHomeworkAction({ classId: "class-1", note: "Page 42" });
+
+    expect(client.from.mock.calls.map((call) => call[0])).not.toContain("library_files");
+    const insertCall = client.from.mock.results.find(
+      (r, i) => client.from.mock.calls[i][0] === "homework",
+    )?.value.insert.mock.calls[0][0];
+    expect(insertCall.exercises).toEqual([]);
+  });
+
   it("allows a null due date", async () => {
     const client = createMockSupabaseClient({
       classes: { data: CLASS_ROW, error: null },
@@ -156,7 +213,26 @@ describe("updateHomeworkAction", () => {
 
     const updateCall = client.from.mock.results.at(-1)?.value.update.mock
       .calls[0][0];
-    expect(updateCall).toEqual({ note: "New note", due_date: "2026-09-25" });
+    expect(updateCall).toEqual({ note: "New note", due_date: "2026-09-25", exercises: [] });
+  });
+
+  it("drops picked exercises the new note no longer has", async () => {
+    const picked = [
+      { file_id: "book-a", section: "1.4", label: "Α1.4", n: 25, page: 60 },
+      { file_id: "book-a", section: "1.4", label: "Α1.4", n: 26, page: 60 },
+    ];
+    const client = createMockSupabaseClient({
+      homework: [
+        { data: { ...HOMEWORK_ROW, exercises: picked, classes: { name: "Class A" } }, error: null },
+        { data: { ...HOMEWORK_ROW, note: "Α1.4.26 (ii)" }, error: null },
+      ],
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await updateHomeworkAction("homework-1", { note: "Α1.4.26 (ii)" });
+
+    const updateCall = client.from.mock.results.at(-1)?.value.update.mock.calls[0][0];
+    expect(updateCall.exercises).toEqual([picked[1]]);
   });
 });
 

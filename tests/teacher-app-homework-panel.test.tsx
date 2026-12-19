@@ -169,4 +169,81 @@ describe("HomeworkPanel", () => {
     expect(deleteHomeworkAction).toHaveBeenCalledWith("h1");
     expect(screen.queryByText("Page 42")).toBeNull();
   });
+  const BOOKS = [
+    {
+      id: "part-a",
+      title: "Μαθηματικά Γ΄ Λυκείου – Μέρος Α΄",
+      subjectPrefix: null,
+      sections: [
+        { section: "1.4", label: "Α1.4", title: "Όριο", numbers: [24, 25, 26, 27] },
+        { section: "1.5", label: "Α1.5", title: "Ιδιότητες", numbers: [1, 2] },
+      ],
+    },
+    {
+      id: "part-b",
+      title: "Μαθηματικά Γ΄ Λυκείου – Μέρος Β΄",
+      subjectPrefix: null,
+      sections: [{ section: "2.1", label: "Β2.1", title: null, numbers: [1] }],
+    },
+  ];
+
+  it("picks exercises from the class's books into the note", async () => {
+    vi.mocked(createHomeworkAction).mockResolvedValue({
+      ...EXISTING,
+      id: "h2",
+      note: "x",
+      className: "Algebra",
+    } as never);
+    renderPanel({ books: BOOKS });
+
+    await userEvent.type(screen.getByLabelText("New homework"), "Θεωρία σελ. 90");
+    await userEvent.click(screen.getByRole("button", { name: "Pick exercises" }));
+    await userEvent.selectOptions(screen.getByLabelText("Section"), "1.4");
+    for (const n of [25, 26, 27]) {
+      await userEvent.click(screen.getByRole("button", { name: `Α1.4.${n}` }));
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Μαθηματικά Γ΄ Λυκείου – Μέρος Β΄" }));
+    await userEvent.selectOptions(screen.getByLabelText("Section"), "2.1");
+    await userEvent.click(screen.getByRole("button", { name: "Β2.1.1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 4 exercises" }));
+
+    expect(screen.getByLabelText("New homework")).toHaveValue(
+      "Θεωρία σελ. 90\nΑ1.4.25–27; Β2.1.1",
+    );
+    expect(screen.queryByLabelText("Section")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: /Set homework for Algebra/ }));
+    expect(createHomeworkAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        note: "Θεωρία σελ. 90\nΑ1.4.25–27; Β2.1.1",
+        exercises: [
+          { fileId: "part-a", section: "1.4", n: 25 },
+          { fileId: "part-a", section: "1.4", n: 26 },
+          { fileId: "part-a", section: "1.4", n: 27 },
+          { fileId: "part-b", section: "2.1", n: 1 },
+        ],
+      }),
+    );
+  });
+
+  it("taps a picked exercise again to unpick it, and cancels without changing the note", async () => {
+    renderPanel({ books: BOOKS });
+
+    await userEvent.click(screen.getByRole("button", { name: "Pick exercises" }));
+    await userEvent.selectOptions(screen.getByLabelText("Section"), "1.5");
+    const one = screen.getByRole("button", { name: "Α1.5.1" });
+    await userEvent.click(one);
+    expect(one).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(one);
+    expect(screen.getByRole("button", { name: "Add exercises" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByLabelText("New homework")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Pick exercises" })).toBeInTheDocument();
+  });
+
+  it("offers no picker for a class without books", () => {
+    renderPanel();
+    expect(screen.queryByRole("button", { name: "Pick exercises" })).toBeNull();
+  });
 });
