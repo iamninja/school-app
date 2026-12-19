@@ -83,15 +83,18 @@ const EXERCISE_WORDS = {
 export function PortalHomeworkExercises({
   exercises,
   locale = "el",
+  listLabel,
 }: {
   exercises?: HomeworkExerciseLink[];
   /** "en" only for the English demo (app/demo-en). */
   locale?: keyof typeof EXERCISE_WORDS;
+  /** The list's name for screen readers; homework's by default. */
+  listLabel?: string;
 }) {
   if (!exercises || exercises.length === 0) return null;
   const words = EXERCISE_WORDS[locale];
   return (
-    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={words.list}>
+    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={listLabel ?? words.list}>
       {exercises.map((item) => (
         <li key={`${item.href}|${item.label}`}>
           <a

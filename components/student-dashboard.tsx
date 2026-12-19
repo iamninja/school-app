@@ -135,6 +135,7 @@ function AssessmentRow({ assessment }: { assessment: AssessmentSummary }) {
   const whenLabel = formatAssessmentWhenLabel(assessment);
   const hasDetails = Boolean(
     assessment.description ||
+      (assessment.syllabus?.length ?? 0) > 0 ||
       (assessment.status === "marked" &&
         (assessment.teacherComment || assessment.gradedPaperUrl)),
   );
@@ -205,6 +206,7 @@ function AssessmentRow({ assessment }: { assessment: AssessmentSummary }) {
               {assessment.description}
             </p>
           ) : null}
+          <PortalHomeworkExercises exercises={assessment.syllabus} listLabel="Ύλη στο βιβλίο" />
           {assessment.status === "marked" && assessment.teacherComment ? (
             <p>
               <span className="font-medium text-foreground/80">Σχόλιο: </span>
