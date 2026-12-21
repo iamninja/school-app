@@ -439,6 +439,8 @@ const NIKOS: StudentDashboardData = {
       // Picked in the teacher app from the class's book: each one opens it at its page.
       note: "Ασκήσεις Α1.2.3–6",
       dueDate: isoDate(3),
+      createdAt: isoDateTime(-1, 18, 30),
+      pinned: false,
       exercises: [
         demoExercise("book-g8-math", "Α1.2.3", 6),
         demoExercise("book-g8-math", "Α1.2.4", 6),
@@ -451,6 +453,18 @@ const NIKOS: StudentDashboardData = {
       className: "Γεωμετρία Β Γυμνασίου",
       note: "Επανάληψη: φυλλάδιο «Τετραγωνικές ρίζες και Πυθαγόρειο θεώρημα»",
       dueDate: null,
+      // Given a month ago, but pinned, so it stays in the main list.
+      createdAt: isoDateTime(-30, 19, 0),
+      pinned: true,
+    },
+    {
+      id: "demo-homework-algebra-old",
+      className: "Άλγεβρα Β Γυμνασίου",
+      // More than two weeks past its due date: it shows under «Ιστορικό».
+      note: "Ασκήσεις Α1.1.2–5",
+      dueDate: isoDate(-20),
+      createdAt: isoDateTime(-24, 18, 30),
+      pinned: false,
     },
   ],
 };
@@ -925,6 +939,8 @@ const MARIA: ParentDashboardData["kids"][number] = {
       className: "Άλγεβρα Α Λυκείου",
       note: "Ασκήσεις 3.1.3–7",
       dueDate: isoDate(2),
+      createdAt: isoDateTime(-1, 19, 0),
+      pinned: false,
       exercises: [3, 4, 5, 6, 7].map((n) => demoExercise("book-g10-algebra", `3.1.${n}`, 4)),
     },
   ],

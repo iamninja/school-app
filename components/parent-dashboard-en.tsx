@@ -4,7 +4,6 @@ import * as React from "react";
 import { format } from "date-fns";
 import { enUS } from "date-fns/locale";
 import {
-  BookOpenIcon,
   CalendarDays,
   ChevronDownIcon,
   ClipboardCheck,
@@ -17,6 +16,7 @@ import {
   PrinterIcon,
   UsersRound,
   XIcon,
+  PinIcon,
 } from "lucide-react";
 
 import {
@@ -31,6 +31,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MathText } from "@/components/math-text";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
+import { PortalHomeworkCard } from "@/components/portal-homework-card";
 import { PortalHomeworkExercises } from "@/components/portal-class-files";
 import { PortalLibraryCard } from "@/components/portal-library-card";
 import { ParentPracticeCard } from "@/components/practice/parent-practice-card";
@@ -252,7 +253,12 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
     : "no due date";
   return (
     <div className="rounded-lg border border-border/70 bg-background/60 px-3 py-2">
-      <p className="text-sm font-medium">{item.note}</p>
+      <p className="flex items-start gap-1.5 text-sm font-medium">
+        {item.pinned ? (
+          <PinIcon className="mt-0.5 size-3.5 shrink-0 text-brand" aria-label="Pinned" />
+        ) : null}
+        <span>{item.note}</span>
+      </p>
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
@@ -700,34 +706,17 @@ function ChildSection({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-4">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <BookOpenIcon className="size-4 text-brand" aria-hidden="true" />
-                Homework
-              </CardTitle>
-              {homework.length > RECENT_PREVIEW_COUNT ? (
-                <PortalHistoryDialog triggerLabel="History" title="Homework">
-                  {homework.map((item) => (
-                    <HomeworkRow key={item.id} item={item} />
-                  ))}
-                </PortalHistoryDialog>
-              ) : null}
-            </CardHeader>
-            <CardContent>
-              {homework.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No homework assigned yet.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {homework.slice(0, RECENT_PREVIEW_COUNT).map((item) => (
-                    <HomeworkRow key={item.id} item={item} />
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <PortalHomeworkCard
+            homework={homework}
+            labels={{
+              title: "Homework",
+              history: "History",
+              historyTitle: "Older homework",
+              empty: "No homework assigned yet.",
+              noRecent: "No recent homework.",
+            }}
+            renderRow={(item) => <HomeworkRow item={item} />}
+          />
 
           {practice ? <ParentPracticeCard summary={practice} name={student.firstName} locale="en" /> : null}
         </div>

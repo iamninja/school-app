@@ -461,7 +461,7 @@ export async function getParentDashboardDataAction(): Promise<
       if (classIds.length > 0) {
         const { data: homeworkRows } = await supabase
           .from("homework")
-          .select("id, class_id, note, due_date, exercises")
+          .select("id, class_id, note, due_date, created_at, pinned, exercises")
           .in("class_id", classIds)
           .order("due_date", { ascending: true, nullsFirst: false });
 
@@ -471,6 +471,8 @@ export async function getParentDashboardDataAction(): Promise<
           className: classNameById.get(row.class_id) ?? "",
           note: row.note,
           dueDate: row.due_date,
+          createdAt: row.created_at,
+          pinned: row.pinned ?? false,
           exercises: exerciseLinks.get(row.id) ?? [],
         }));
 

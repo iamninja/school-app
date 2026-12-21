@@ -347,6 +347,8 @@ const ALEX: StudentDashboardData = {
       // Picked in the teacher app from the class's book: each one opens it at its page.
       note: "Exercises 3.1.3–7",
       dueDate: isoDate(3),
+      createdAt: isoDateTime(-1, 18, 30),
+      pinned: false,
       exercises: [3, 4, 5, 6, 7].map((n) => demoExercise("book-g10-algebra", `3.1.${n}`, 4)),
     },
   ],
@@ -819,6 +821,8 @@ const SOPHIE: ParentDashboardData["kids"][number] = {
       className: "8th Grade Math",
       note: "Exercises Α1.2.3–6",
       dueDate: isoDate(2),
+      createdAt: isoDateTime(-1, 19, 0),
+      pinned: false,
       exercises: [
         demoExercise("book-g8-math", "Α1.2.3", 6),
         demoExercise("book-g8-math", "Α1.2.4", 6),

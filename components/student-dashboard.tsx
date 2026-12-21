@@ -4,7 +4,6 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { el } from "date-fns/locale";
 import {
-  BookOpenIcon,
   CalendarDays,
   ChevronDownIcon,
   ClipboardCheck,
@@ -12,6 +11,7 @@ import {
   ClockIcon,
   ExternalLinkIcon,
   UserRound,
+  PinIcon,
 } from "lucide-react";
 
 import {
@@ -35,6 +35,7 @@ import {
 import { PortalPracticeCard } from "@/components/practice/portal-practice-card";
 import type { PracticeSummary } from "@/lib/practice-progress";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
+import { PortalHomeworkCard } from "@/components/portal-homework-card";
 import { PortalUpcomingCard } from "@/components/portal-upcoming-card";
 import type {
   PortalCalendarEvent,
@@ -237,7 +238,12 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
     : "χωρίς προθεσμία";
   return (
     <div className="rounded-lg border border-border/70 bg-background/60 px-3 py-2">
-      <p className="text-sm font-medium">{item.note}</p>
+      <p className="flex items-start gap-1.5 text-sm font-medium">
+        {item.pinned ? (
+          <PinIcon className="mt-0.5 size-3.5 shrink-0 text-brand" aria-label="Καρφιτσωμένη" />
+        ) : null}
+        <span>{item.note}</span>
+      </p>
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
@@ -518,39 +524,17 @@ export function StudentDashboard(props: StudentDashboardProps) {
 
             <div className="space-y-3">
               <SectionLabel>Εργασίες για το σπίτι</SectionLabel>
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-4">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <BookOpenIcon className="size-4 text-brand" aria-hidden="true" />
-                    Εργασίες για το σπίτι
-                  </CardTitle>
-                  {props.homework.length > RECENT_PREVIEW_COUNT ? (
-                    <PortalHistoryDialog
-                      triggerLabel="Ιστορικό"
-                      title="Εργασίες για το σπίτι"
-                    >
-                      {props.homework.map((item) => (
-                        <HomeworkRow key={item.id} item={item} />
-                      ))}
-                    </PortalHistoryDialog>
-                  ) : null}
-                </CardHeader>
-                <CardContent>
-                  {props.homework.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      Δεν υπάρχουν εργασίες ακόμα.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {props.homework
-                        .slice(0, RECENT_PREVIEW_COUNT)
-                        .map((item) => (
-                          <HomeworkRow key={item.id} item={item} />
-                        ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+              <PortalHomeworkCard
+                homework={props.homework}
+                labels={{
+                  title: "Εργασίες για το σπίτι",
+                  history: "Ιστορικό",
+                  historyTitle: "Παλαιότερες εργασίες",
+                  empty: "Δεν υπάρχουν εργασίες ακόμα.",
+                  noRecent: "Δεν υπάρχουν πρόσφατες εργασίες.",
+                }}
+                renderRow={(item) => <HomeworkRow item={item} />}
+              />
             </div>
 
             <div className="space-y-3">
