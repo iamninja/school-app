@@ -8,6 +8,7 @@ import { HomeworkPanel } from "@/components/teacher-app/homework-panel";
 import {
   createHomeworkAction,
   deleteHomeworkAction,
+  setHomeworkPinnedAction,
   updateHomeworkAction,
 } from "@/app/protected/teacher/homework-actions";
 
@@ -15,6 +16,7 @@ vi.mock("@/app/protected/teacher/homework-actions", () => ({
   createHomeworkAction: vi.fn(),
   updateHomeworkAction: vi.fn(),
   deleteHomeworkAction: vi.fn(),
+  setHomeworkPinnedAction: vi.fn(),
 }));
 
 const push = vi.fn();
@@ -32,6 +34,7 @@ const EXISTING = {
   note: "Page 42",
   due_date: "2026-10-16",
   created_at: "2026-10-13T10:00:00Z",
+  pinned: false,
 };
 
 function renderPanel(props: Partial<React.ComponentProps<typeof HomeworkPanel>> = {}) {
@@ -55,6 +58,28 @@ describe("HomeworkPanel", () => {
     vi.mocked(updateHomeworkAction).mockReset();
     vi.mocked(deleteHomeworkAction).mockReset();
     push.mockReset();
+  });
+
+  it("keeps old homework under a toggle and pins it back into the list", async () => {
+    vi.mocked(setHomeworkPinnedAction).mockResolvedValue(true);
+    renderPanel({
+      initialHomework: [
+        EXISTING,
+        { ...EXISTING, id: "h-old", note: "Old sheet", due_date: "2026-09-20" },
+      ],
+    });
+
+    expect(screen.queryByText("Old sheet")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Older homework (1)" }));
+    expect(screen.getByText("Old sheet")).toBeInTheDocument();
+
+    const pinButtons = screen.getAllByRole("button", { name: "Pin homework" });
+    await userEvent.click(pinButtons[pinButtons.length - 1]);
+
+    expect(setHomeworkPinnedAction).toHaveBeenCalledWith("h-old", true);
+    // Pinned, it is back in the main list and nothing is older any more.
+    expect(await screen.findByRole("button", { name: "Unpin homework" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Older homework/ })).not.toBeInTheDocument();
   });
 
   it("sets homework due at the next lesson by default, with notify on", async () => {
