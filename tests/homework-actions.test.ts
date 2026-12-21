@@ -6,6 +6,7 @@ import {
   createHomeworkAction,
   updateHomeworkAction,
   deleteHomeworkAction,
+  setHomeworkPinnedAction,
 } from "@/app/protected/teacher/homework-actions";
 import { createMockSupabaseClient } from "./support/mock-supabase";
 
@@ -256,5 +257,39 @@ describe("deleteHomeworkAction", () => {
     expect(homeworkChain.delete).toHaveBeenCalled();
     expect(homeworkChain.eq).toHaveBeenCalledWith("id", "homework-1");
     expect(homeworkChain.eq).toHaveBeenCalledWith("teacher_id", "teacher-1");
+  });
+});
+
+describe("setHomeworkPinnedAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(requireTeacher).mockResolvedValue(undefined);
+  });
+
+  it("stores the pin scoped by id and teacher_id", async () => {
+    const client = createMockSupabaseClient({
+      homework: { data: { pinned: true }, error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(setHomeworkPinnedAction("homework-1", true)).resolves.toBe(true);
+
+    const homeworkChain = client.from.mock.results.find(
+      (r, i) => client.from.mock.calls[i][0] === "homework",
+    )?.value;
+    expect(homeworkChain.update).toHaveBeenCalledWith({ pinned: true });
+    expect(homeworkChain.eq).toHaveBeenCalledWith("id", "homework-1");
+    expect(homeworkChain.eq).toHaveBeenCalledWith("teacher_id", "teacher-1");
+  });
+
+  it("refuses an item that is not the teacher's", async () => {
+    const client = createMockSupabaseClient({
+      homework: { data: null, error: null },
+    });
+    vi.mocked(createClient).mockResolvedValue(client as never);
+
+    await expect(setHomeworkPinnedAction("homework-x", true)).rejects.toBeInstanceOf(
+      ExpectedError,
+    );
   });
 });

@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   createHomeworkAction,
   deleteHomeworkAction,
+  setHomeworkPinnedAction,
   updateHomeworkAction,
 } from "@/app/protected/teacher/homework-actions";
 import { NotifyCheckbox } from "@/components/notify-checkbox";
@@ -21,6 +22,7 @@ import type { CompanionClass, CompanionHomework } from "@/lib/teacher-app/load";
 import { addDays } from "@/lib/teacher-app/day";
 import type { ExercisePick, PickerBook } from "@/lib/homework/exercises";
 import { getErrorMessage } from "@/lib/expected-error";
+import { splitHomework } from "@/lib/homework/recent";
 import { cn } from "@/lib/utils";
 
 // "lesson-0" / "lesson-1" / "lesson-2" = the class's next, 2nd and 3rd lesson.
@@ -58,6 +60,27 @@ export function HomeworkPanel({
 }) {
   const router = useRouter();
   const [homework, setHomework] = useState(initialHomework);
+  const [showOlder, setShowOlder] = useState(false);
+  const lists = splitHomework(
+    homework,
+    (item) => ({ dueDate: item.due_date, createdAt: item.created_at, pinned: item.pinned }),
+    today,
+  );
+  const renderItem = (item: CompanionHomework) => (
+    <HomeworkItem
+      key={item.id}
+      item={item}
+      today={today}
+      onUpdated={(updated) =>
+        setHomework((current) =>
+          current.map((entry) => (entry.id === updated.id ? updated : entry)),
+        )
+      }
+      onDeleted={(id) =>
+        setHomework((current) => current.filter((entry) => entry.id !== id))
+      }
+    />
+  );
   const [note, setNote] = useState("");
   // Exercises added from the picker; the server keeps those the note still has.
   const [picks, setPicks] = useState<ExercisePick[]>([]);
@@ -220,25 +243,25 @@ export function HomeworkPanel({
         <h2 className="text-sm font-semibold">Recent homework</h2>
         {homework.length === 0 ? (
           <p className="text-sm text-muted-foreground">No homework for this class yet.</p>
+        ) : lists.current.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No recent homework.</p>
         ) : (
-          <ul className="space-y-2">
-            {homework.map((item) => (
-              <HomeworkItem
-                key={item.id}
-                item={item}
-                today={today}
-                onUpdated={(updated) =>
-                  setHomework((current) =>
-                    current.map((entry) => (entry.id === updated.id ? updated : entry)),
-                  )
-                }
-                onDeleted={(id) =>
-                  setHomework((current) => current.filter((entry) => entry.id !== id))
-                }
-              />
-            ))}
-          </ul>
+          <ul className="space-y-2">{lists.current.map(renderItem)}</ul>
         )}
+        {lists.older.length > 0 ? (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 w-full text-muted-foreground"
+              aria-expanded={showOlder}
+              onClick={() => setShowOlder((open) => !open)}
+            >
+              {showOlder ? "Hide older" : `Older homework (${lists.older.length})`}
+            </Button>
+            {showOlder ? <ul className="space-y-2">{lists.older.map(renderItem)}</ul> : null}
+          </>
+        ) : null}
       </section>
     </div>
   );
@@ -267,6 +290,18 @@ function HomeworkItem({
       const updated = await updateHomeworkAction(item.id, { note, dueDate: dueDate || null });
       onUpdated(updated);
       setEditing(false);
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Couldn't update the homework"), TOAST_TOP);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTogglePin = async () => {
+    setBusy(true);
+    try {
+      const pinned = await setHomeworkPinnedAction(item.id, !item.pinned);
+      onUpdated({ ...item, pinned });
     } catch (error) {
       toast.error(getErrorMessage(error, "Couldn't update the homework"), TOAST_TOP);
     } finally {
@@ -332,7 +367,12 @@ function HomeworkItem({
   const overdue = item.due_date !== null && item.due_date < today;
 
   return (
-    <li className="rounded-lg border border-border bg-card p-3">
+    <li
+      className={cn(
+        "rounded-lg border bg-card p-3",
+        item.pinned ? "border-brand/40 bg-brand/5" : "border-border",
+      )}
+    >
       <p className="whitespace-pre-wrap text-sm">{item.note}</p>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className={cn("text-xs", overdue ? "text-muted-foreground" : "text-foreground")}>
@@ -366,6 +406,22 @@ function HomeworkItem({
             </>
           ) : (
             <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn("size-9", item.pinned && "text-brand")}
+                aria-label={item.pinned ? "Unpin homework" : "Pin homework"}
+                aria-pressed={item.pinned}
+                disabled={busy}
+                onClick={handleTogglePin}
+              >
+                {item.pinned ? (
+                  <PinOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Pin className="size-4" aria-hidden="true" />
+                )}
+              </Button>
               <Button
                 type="button"
                 variant="ghost"

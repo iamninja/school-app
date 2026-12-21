@@ -4,7 +4,6 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { enUS } from "date-fns/locale";
 import {
-  BookOpenIcon,
   CalendarDays,
   ChevronDownIcon,
   ClipboardCheck,
@@ -12,6 +11,7 @@ import {
   ClockIcon,
   ExternalLinkIcon,
   UserRound,
+  PinIcon,
 } from "lucide-react";
 
 import {
@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StudentQuizPanel } from "@/components/student-quiz-panel";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
+import { PortalHomeworkCard } from "@/components/portal-homework-card";
 import { PortalHomeworkExercises } from "@/components/portal-class-files";
 import { PortalLibraryCard } from "@/components/portal-library-card";
 import { PortalPracticeCard } from "@/components/practice/portal-practice-card";
@@ -227,7 +228,12 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
     : "no due date";
   return (
     <div className="rounded-lg border border-border/70 bg-background/60 px-3 py-2">
-      <p className="text-sm font-medium">{item.note}</p>
+      <p className="flex items-start gap-1.5 text-sm font-medium">
+        {item.pinned ? (
+          <PinIcon className="mt-0.5 size-3.5 shrink-0 text-brand" aria-label="Pinned" />
+        ) : null}
+        <span>{item.note}</span>
+      </p>
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
@@ -499,36 +505,17 @@ export function StudentDashboardEn(props: StudentDashboardEnProps) {
 
             <div className="space-y-3">
               <SectionLabel>Homework</SectionLabel>
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-4">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <BookOpenIcon className="size-4 text-brand" aria-hidden="true" />
-                    Homework
-                  </CardTitle>
-                  {props.homework.length > RECENT_PREVIEW_COUNT ? (
-                    <PortalHistoryDialog triggerLabel="History" title="Homework">
-                      {props.homework.map((item) => (
-                        <HomeworkRow key={item.id} item={item} />
-                      ))}
-                    </PortalHistoryDialog>
-                  ) : null}
-                </CardHeader>
-                <CardContent>
-                  {props.homework.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      No homework assigned yet.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {props.homework
-                        .slice(0, RECENT_PREVIEW_COUNT)
-                        .map((item) => (
-                          <HomeworkRow key={item.id} item={item} />
-                        ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+              <PortalHomeworkCard
+                homework={props.homework}
+                labels={{
+                  title: "Homework",
+                  history: "History",
+                  historyTitle: "Older homework",
+                  empty: "No homework assigned yet.",
+                  noRecent: "No recent homework.",
+                }}
+                renderRow={(item) => <HomeworkRow item={item} />}
+              />
             </div>
 
             {props.onOpenDemoLibrary ? (

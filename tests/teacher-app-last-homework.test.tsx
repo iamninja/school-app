@@ -10,7 +10,7 @@ const HOMEWORK = {
   class_id: "c1",
   note: "Exercises 3-7, page 42",
   due_date: "2026-10-14",
-  created_at: "2026-10-12T09:00:00Z",
+  created_at: "2026-10-12T09:00:00Z", pinned: false
 };
 
 describe("LastHomework", () => {

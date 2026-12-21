@@ -6,6 +6,8 @@ import { format } from "date-fns";
 import {
   ArchiveIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   RotateCcwIcon,
   Trash2Icon,
   UserPlusIcon,
@@ -26,7 +28,10 @@ import {
   createHomeworkAction,
   deleteHomeworkAction,
   loadHomeworkBooksAction,
+  setHomeworkPinnedAction,
 } from "@/app/protected/teacher/homework-actions";
+import { splitHomework } from "@/lib/homework/recent";
+import { cn } from "@/lib/utils";
 import { ExercisePicker } from "@/components/teacher-app/exercise-picker";
 import type { ExercisePick, PickerBook } from "@/lib/homework/exercises";
 import { Badge } from "@/components/ui/badge";
@@ -254,6 +259,72 @@ export function TeacherClassDetail({
       setDeletingHomeworkId(null);
     }
   };
+
+  const [pinningHomeworkId, setPinningHomeworkId] = React.useState<string | null>(null);
+  const [showOlderHomework, setShowOlderHomework] = React.useState(false);
+  const homeworkLists = splitHomework(assignedHomework, (item) => ({
+    dueDate: item.due_date,
+    createdAt: item.created_at,
+    pinned: item.pinned,
+  }));
+
+  const handleToggleHomeworkPin = async (item: TeacherHomeworkListItem) => {
+    setPinningHomeworkId(item.id);
+    try {
+      const pinned = await setHomeworkPinnedAction(item.id, !item.pinned);
+      onHomeworkChange((prev) =>
+        prev.map((h) => (h.id === item.id ? { ...h, pinned } : h)),
+      );
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Failed to update homework"));
+    } finally {
+      setPinningHomeworkId(null);
+    }
+  };
+
+  const renderHomeworkRow = (item: TeacherHomeworkListItem) => (
+    <div
+      key={item.id}
+      className={cn(
+        "flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-sm",
+        item.pinned && "border-brand/40 bg-brand/5",
+      )}
+    >
+      <div>
+        <p>{item.note}</p>
+        {item.due_date ? (
+          <Badge variant="outline" className="mt-1">
+            Due {format(fromIsoDate(item.due_date), "d MMM yyyy")}
+          </Badge>
+        ) : null}
+      </div>
+      <div className="flex shrink-0">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className={cn("h-7 w-7 p-0", item.pinned && "text-brand")}
+          disabled={pinningHomeworkId === item.id}
+          onClick={() => void handleToggleHomeworkPin(item)}
+          aria-label={item.pinned ? "Unpin" : "Pin, to keep it in the list"}
+          title={item.pinned ? "Unpin" : "Pin, to keep it in the list"}
+        >
+          {item.pinned ? <PinOffIcon className="h-3.5 w-3.5" /> : <PinIcon className="h-3.5 w-3.5" />}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0"
+          disabled={deletingHomeworkId === item.id}
+          onClick={() => void handleDeleteHomework(item.id)}
+          aria-label="Delete this homework item"
+        >
+          <XIcon className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
 
   const enrolledIds = new Set(enrolledStudents.map((student) => student.id));
 
@@ -747,34 +818,30 @@ export function TeacherClassDetail({
                   <p className="text-xs text-muted-foreground">
                     No homework assigned to this class.
                   </p>
+                ) : homeworkLists.current.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No recent homework.
+                  </p>
                 ) : (
-                  assignedHomework.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-sm"
-                    >
-                      <div>
-                        <p>{item.note}</p>
-                        {item.due_date ? (
-                          <Badge variant="outline" className="mt-1">
-                            Due {format(fromIsoDate(item.due_date), "d MMM yyyy")}
-                          </Badge>
-                        ) : null}
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 w-7 shrink-0 p-0"
-                        disabled={deletingHomeworkId === item.id}
-                        onClick={() => void handleDeleteHomework(item.id)}
-                        aria-label="Delete this homework item"
-                      >
-                        <XIcon className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  ))
+                  homeworkLists.current.map(renderHomeworkRow)
                 )}
+                {homeworkLists.older.length > 0 ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="w-full text-muted-foreground"
+                      aria-expanded={showOlderHomework}
+                      onClick={() => setShowOlderHomework((open) => !open)}
+                    >
+                      {showOlderHomework
+                        ? "Hide older"
+                        : `Show older (${homeworkLists.older.length})`}
+                    </Button>
+                    {showOlderHomework ? homeworkLists.older.map(renderHomeworkRow) : null}
+                  </>
+                ) : null}
                 <Button
                   type="button"
                   variant="outline"

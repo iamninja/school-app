@@ -1051,6 +1051,8 @@ export interface Homework {
   note: string;
   due_date: string | null;
   created_at: string;
+  /** Stays in the main list however old it gets (lib/homework/recent.ts). */
+  pinned: boolean;
 }
 
 export interface HomeworkInput {
@@ -1073,6 +1075,8 @@ export interface HomeworkSummary {
   className: string;
   note: string;
   dueDate: string | null;
+  createdAt: string;
+  pinned: boolean;
   /** Class files attached to this homework item. */
   files?: ClassFileSummary[];
   /** Picked exercises the viewer may open, each at its page (lib/homework/links.ts). */

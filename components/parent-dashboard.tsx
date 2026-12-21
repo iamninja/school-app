@@ -4,7 +4,6 @@ import * as React from "react";
 import { format } from "date-fns";
 import { el } from "date-fns/locale";
 import {
-  BookOpenIcon,
   CalendarDays,
   ChevronDownIcon,
   ClipboardCheck,
@@ -17,6 +16,7 @@ import {
   PrinterIcon,
   UsersRound,
   XIcon,
+  PinIcon,
 } from "lucide-react";
 
 import {
@@ -39,6 +39,7 @@ import {
   PortalHomeworkFiles,
 } from "@/components/portal-class-files";
 import { PortalHistoryDialog } from "@/components/portal-history-dialog";
+import { PortalHomeworkCard } from "@/components/portal-homework-card";
 import { IrisPayBox } from "@/components/iris-pay-box";
 import { PayOnlineDialog } from "@/components/pay-online-dialog";
 import { irisAfm, irisReference } from "@/lib/iris";
@@ -268,7 +269,12 @@ function HomeworkRow({ item }: { item: HomeworkSummary }) {
     : "χωρίς προθεσμία";
   return (
     <div className="rounded-lg border border-border/70 bg-background/60 px-3 py-2">
-      <p className="text-sm font-medium">{item.note}</p>
+      <p className="flex items-start gap-1.5 text-sm font-medium">
+        {item.pinned ? (
+          <PinIcon className="mt-0.5 size-3.5 shrink-0 text-brand" aria-label="Καρφιτσωμένη" />
+        ) : null}
+        <span>{item.note}</span>
+      </p>
       <p className="text-xs text-muted-foreground">
         {item.className} · {whenLabel}
       </p>
@@ -719,37 +725,17 @@ function ChildSection({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-4">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <BookOpenIcon className="size-4 text-brand" aria-hidden="true" />
-                Εργασίες για το σπίτι
-              </CardTitle>
-              {homework.length > RECENT_PREVIEW_COUNT ? (
-                <PortalHistoryDialog
-                  triggerLabel="Ιστορικό"
-                  title="Εργασίες για το σπίτι"
-                >
-                  {homework.map((item) => (
-                    <HomeworkRow key={item.id} item={item} />
-                  ))}
-                </PortalHistoryDialog>
-              ) : null}
-            </CardHeader>
-            <CardContent>
-              {homework.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Δεν υπάρχουν εργασίες ακόμα.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {homework.slice(0, RECENT_PREVIEW_COUNT).map((item) => (
-                    <HomeworkRow key={item.id} item={item} />
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <PortalHomeworkCard
+            homework={homework}
+            labels={{
+              title: "Εργασίες για το σπίτι",
+              history: "Ιστορικό",
+              historyTitle: "Παλαιότερες εργασίες",
+              empty: "Δεν υπάρχουν εργασίες ακόμα.",
+              noRecent: "Δεν υπάρχουν πρόσφατες εργασίες.",
+            }}
+            renderRow={(item) => <HomeworkRow item={item} />}
+          />
 
           <PortalClassFilesCard files={files} />
 

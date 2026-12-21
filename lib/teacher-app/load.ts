@@ -367,7 +367,7 @@ export async function loadLesson(
       .eq("attendance_date", date),
     supabase
       .from("homework")
-      .select("id, class_id, note, due_date, created_at")
+      .select("id, class_id, note, due_date, created_at, pinned")
       .eq("teacher_id", teacherId)
       .eq("class_id", classId)
       .order("created_at", { ascending: false })
@@ -429,7 +429,10 @@ export async function loadLesson(
   };
 }
 
-export type CompanionHomework = Pick<Homework, "id" | "class_id" | "note" | "due_date" | "created_at">;
+export type CompanionHomework = Pick<
+  Homework,
+  "id" | "class_id" | "note" | "due_date" | "created_at" | "pinned"
+>;
 
 export type CompanionHomeworkView = {
   classes: CompanionClass[];
@@ -478,9 +481,11 @@ export async function loadHomeworkView(
     books = await loadPickerBooks(supabase, teacherId, selectedClassId);
     const { data, error } = await supabase
       .from("homework")
-      .select("id, class_id, note, due_date, created_at")
+      .select("id, class_id, note, due_date, created_at, pinned")
       .eq("teacher_id", teacherId)
       .eq("class_id", selectedClassId)
+      // Pinned ones first, so an old pinned item is never cut off.
+      .order("pinned", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(10);
     if (error) throw error;
