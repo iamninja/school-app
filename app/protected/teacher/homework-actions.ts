@@ -20,7 +20,7 @@ import type { PickerBook } from "@/lib/homework/exercises";
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
-const HOMEWORK_COLUMNS = "id, class_id, note, due_date, created_at";
+const HOMEWORK_COLUMNS = "id, class_id, note, due_date, created_at, pinned";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -260,4 +260,23 @@ export async function deleteHomeworkAction(homeworkId: string): Promise<void> {
     .eq("id", homeworkId)
     .eq("teacher_id", userId);
   if (error) throw error;
+}
+
+/** Pins or unpins one homework item; returns the stored value. */
+export async function setHomeworkPinnedAction(
+  homeworkId: string,
+  pinned: boolean,
+): Promise<boolean> {
+  const { supabase, userId } = await requireTeacherSession();
+
+  const { data, error } = await supabase
+    .from("homework")
+    .update({ pinned: Boolean(pinned) })
+    .eq("id", homeworkId)
+    .eq("teacher_id", userId)
+    .select("pinned")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new ExpectedError("That homework item no longer exists");
+  return data.pinned;
 }
