@@ -62,7 +62,10 @@ export async function lookUpBusinessNames(
   const names: Record<string, BusinessName> = {};
   for (let i = 0; i < afms.length; i += AT_ONCE) {
     const batch = afms.slice(i, i + AT_ONCE);
-    const results = await Promise.allSettled(batch.map(cachedBusinessName));
+    const results = await Promise.allSettled(
+      // Only the ΑΦΜ: every argument becomes part of the cache key.
+      batch.map((afm) => cachedBusinessName(afm)),
+    );
     results.forEach((result, index) => {
       if (result.status === "fulfilled" && result.value) {
         names[batch[index]] = result.value;

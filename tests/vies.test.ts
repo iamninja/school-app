@@ -2,9 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { lookUpBusinessNames, parseViesName } from "@/lib/vies";
 
-// The real one needs a Next.js server; caching itself is Next's to test.
+const { cacheKeys } = vi.hoisted(() => ({ cacheKeys: [] as unknown[][] }));
+
+// The real one needs a Next.js server; it keys entries on the arguments.
 vi.mock("next/cache", () => ({
-  unstable_cache: (fn: unknown) => fn,
+  unstable_cache:
+    (fn: (...args: unknown[]) => unknown) =>
+    (...args: unknown[]) => {
+      cacheKeys.push(args);
+      return fn(...args);
+    },
 }));
 
 function answer(body: object, status = 200) {
@@ -47,6 +54,13 @@ describe("lookUpBusinessNames", () => {
     expect(fetchMock.mock.calls[0][0]).toBe(
       "https://ec.europa.eu/taxation_customs/vies/rest-api/ms/EL/vat/111111111",
     );
+  });
+
+  it("caches by the ΑΦΜ alone, wherever it is in the list", async () => {
+    fetchMock.mockImplementation(async () => answer({ userError: "INVALID" }));
+    cacheKeys.length = 0;
+    await lookUpBusinessNames(["111111111", "222222222"]);
+    expect(cacheKeys).toEqual([["111111111"], ["222222222"]]);
   });
 
   it("stops asking once a whole batch fails", async () => {
