@@ -2,7 +2,11 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
-import { requestDocs } from "@/lib/mydata/client";
+import {
+  requestDocs,
+  requestE3ExpenseMarks,
+  requestExpenseClassifications,
+} from "@/lib/mydata/client";
 import { listMyDataDocumentsAction } from "@/app/protected/teacher/mydata-documents-actions";
 import { createMockSupabaseClient } from "./support/mock-supabase";
 
@@ -16,14 +20,18 @@ vi.mock("@/lib/auth/require-teacher", () => ({
 
 vi.mock("@/lib/mydata/client", () => ({
   requestDocs: vi.fn(),
+  requestE3ExpenseMarks: vi.fn(),
+  requestExpenseClassifications: vi.fn(),
 }));
 
 const sampleInvoice = {
   uid: "U1",
-  mark: "1",
+  mark: "500",
   issuerVatNumber: "123456789",
   counterpartVatNumber: "987654321",
   issueDate: "2026-08-24",
+  series: "A",
+  aa: "12",
   invoiceType: "2.1",
   currency: "EUR",
   totalNetValue: 7.5,
@@ -32,7 +40,14 @@ const sampleInvoice = {
   paymentMethods: [{ type: 7, amount: 9.3 }],
   qrCodeUrl: null,
   downloadingInvoiceUrl: null,
+  cancelledByMark: null,
 };
+
+const RANGE = { dateFrom: "2026-08-01", dateTo: "2026-08-24" };
+
+function received(invoices = [sampleInvoice]) {
+  return { ok: true as const, invoices, classifications: [] };
+}
 
 describe("listMyDataDocumentsAction", () => {
   beforeEach(() => {
@@ -41,6 +56,12 @@ describe("listMyDataDocumentsAction", () => {
       createMockSupabaseClient({}, { id: "teacher-1" }) as never,
     );
     vi.mocked(requireTeacher).mockResolvedValue(undefined);
+    vi.mocked(requestDocs).mockResolvedValue(received());
+    vi.mocked(requestExpenseClassifications).mockResolvedValue({
+      ok: true,
+      classifications: [],
+    });
+    vi.mocked(requestE3ExpenseMarks).mockResolvedValue({ ok: true, marks: [] });
   });
 
   it("refuses an unauthenticated caller before calling myDATA", async () => {
@@ -48,7 +69,7 @@ describe("listMyDataDocumentsAction", () => {
       createMockSupabaseClient({}, null) as never,
     );
 
-    await expect(listMyDataDocumentsAction({})).rejects.toThrow(
+    await expect(listMyDataDocumentsAction(RANGE)).rejects.toThrow(
       "Not authenticated",
     );
     expect(requestDocs).not.toHaveBeenCalled();
@@ -59,64 +80,95 @@ describe("listMyDataDocumentsAction", () => {
       new Error("Not authorized as a teacher"),
     );
 
-    await expect(listMyDataDocumentsAction({})).rejects.toThrow(
+    await expect(listMyDataDocumentsAction(RANGE)).rejects.toThrow(
       "Not authorized as a teacher",
     );
     expect(requestDocs).not.toHaveBeenCalled();
   });
 
-  it("always queries the production environment, regardless of the app's active environment", async () => {
-    vi.mocked(requestDocs).mockResolvedValue({
-      ok: true,
-      status: 200,
-      invoices: [sampleInvoice],
+  it.each([
+    [{ dateFrom: "", dateTo: "2026-08-24" }, "Pick both dates"],
+    [{ dateFrom: "2026-08-01", dateTo: "" }, "Pick both dates"],
+    [
+      { dateFrom: "2026-08-25", dateTo: "2026-08-24" },
+      "The first date must be before the last one",
+    ],
+  ])("refuses the range %o", async (range, message) => {
+    await expect(listMyDataDocumentsAction(range)).rejects.toThrow(message);
+    expect(requestDocs).not.toHaveBeenCalled();
+  });
+
+  it("asks production for the documents and both characterization sources", async () => {
+    await listMyDataDocumentsAction(RANGE);
+
+    expect(requestDocs).toHaveBeenCalledWith({
+      mark: "0",
+      dateFrom: "01/08/2026",
+      dateTo: "24/08/2026",
+      environment: "production",
     });
+    // Exclusive bound: one below the oldest document.
+    expect(requestExpenseClassifications).toHaveBeenCalledWith({
+      mark: "499",
+      environment: "production",
+    });
+    expect(requestE3ExpenseMarks).toHaveBeenCalledWith({
+      dateFrom: "01/08/2026",
+      dateTo: "24/08/2026",
+      environment: "production",
+    });
+  });
 
-    await listMyDataDocumentsAction({});
-
-    expect(requestDocs).toHaveBeenCalledWith(
-      expect.objectContaining({ mark: "0", environment: "production" }),
+  it("returns each document with its status", async () => {
+    vi.mocked(requestDocs).mockResolvedValue(
+      received([sampleInvoice, { ...sampleInvoice, mark: "501" }]),
     );
+    vi.mocked(requestExpenseClassifications).mockResolvedValue({
+      ok: true,
+      classifications: [
+        { invoiceMark: "501", classificationMark: "600", transactionMode: null },
+      ],
+    });
+    vi.mocked(requestE3ExpenseMarks).mockResolvedValue({
+      ok: true,
+      marks: ["501"],
+    });
+
+    const result = await listMyDataDocumentsAction(RANGE);
+    expect(result.map((doc) => [doc.mark, doc.status])).toEqual([
+      ["500", "needed"],
+      ["501", "characterized"],
+    ]);
   });
 
-  it("converts yyyy-MM-dd inputs to AADE's dd/MM/yyyy before calling requestDocs", async () => {
-    vi.mocked(requestDocs).mockResolvedValue({
-      ok: true,
-      status: 200,
-      invoices: [],
-    });
+  it("stops after the first read when there are no documents", async () => {
+    vi.mocked(requestDocs).mockResolvedValue(received([]));
 
-    await listMyDataDocumentsAction({
-      dateFrom: "2026-08-01",
-      dateTo: "2026-08-24",
-    });
+    expect(await listMyDataDocumentsAction(RANGE)).toEqual([]);
+    expect(requestExpenseClassifications).not.toHaveBeenCalled();
+    expect(requestE3ExpenseMarks).not.toHaveBeenCalled();
+  });
 
-    expect(requestDocs).toHaveBeenCalledWith(
-      expect.objectContaining({
-        dateFrom: "01/08/2026",
-        dateTo: "24/08/2026",
-      }),
+  it("throws when any of the three reads fails, never a partial list", async () => {
+    vi.mocked(requestE3ExpenseMarks).mockResolvedValueOnce({
+      ok: false,
+      error: "E3 down",
+    });
+    await expect(listMyDataDocumentsAction(RANGE)).rejects.toThrow("E3 down");
+
+    vi.mocked(requestExpenseClassifications).mockResolvedValueOnce({
+      ok: false,
+      error: "Transmitted down",
+    });
+    await expect(listMyDataDocumentsAction(RANGE)).rejects.toThrow(
+      "Transmitted down",
     );
-  });
 
-  it("returns the invoices on success", async () => {
-    vi.mocked(requestDocs).mockResolvedValue({
-      ok: true,
-      status: 200,
-      invoices: [sampleInvoice],
-    });
-
-    const result = await listMyDataDocumentsAction({});
-    expect(result).toEqual([sampleInvoice]);
-  });
-
-  it("throws an ExpectedError (not a raw error) when myDATA isn't configured", async () => {
-    vi.mocked(requestDocs).mockResolvedValue({
+    vi.mocked(requestDocs).mockResolvedValueOnce({
       ok: false,
       error: 'No "user_id" credential set for production',
     });
-
-    await expect(listMyDataDocumentsAction({})).rejects.toThrow(
+    await expect(listMyDataDocumentsAction(RANGE)).rejects.toThrow(
       'No "user_id" credential set for production',
     );
   });

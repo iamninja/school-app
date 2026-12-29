@@ -73,6 +73,26 @@ one must reproduce the citation it carried when issued, not silently
 restate it under the new law. Both cases are covered by tests in
 `tests/teacher-receipts.test.tsx`.
 
+## Supplier documents that still need characterization
+
+The Expenses tab's "myDATA Documents" card (read-only, production, so it
+only works on the live site). Checked against the v2.0.2 ERP document and
+XSDs of September 2026.
+
+- AADE has no "uncharacterized" flag. `lib/mydata/expense-classification.ts`
+  derives it from `RequestDocs` (documents others sent for our ΑΦΜ) and two
+  sources of characterizations: `expensesClassificationsDoc` in
+  `RequestTransmittedDocs` (the ones we submitted) and `RequestE3Info` (E3
+  rows by MARK).
+- Both sources must agree before a document shows as characterized. If
+  only one has it, the card says "Check on myDATA".
+- Not yet confirmed on real data: that a characterization made on the
+  myDATA site appears in both sources.
+- Greek suppliers' names are not accepted in the XML (§5.1), so names come
+  from the logged expenses with the same ΑΦΜ.
+- Submitting one would be `SendExpensesClassification` (§4.2.3). Not built.
+  Error 323 means AADE bars the business from it by annual gross income.
+
 ## Structural rules worth remembering
 
 - `vatExemptionCategory` is **required** when `vatCategory = 7`, and must

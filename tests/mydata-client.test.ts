@@ -7,6 +7,8 @@ import {
   cancelInvoice,
   sendInvoiceXml,
   requestDocs,
+  requestE3ExpenseMarks,
+  requestExpenseClassifications,
   requestTransmittedDocs,
   verifyReceiptMark,
 } from "@/lib/mydata/client";
@@ -580,4 +582,110 @@ describe("lib/mydata/client - cancelInvoice", () => {
       expect(getDecryptedCredentialForEnvironment).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("lib/mydata/client - expense characterizations", () => {
+  const invoice = (mark: string) =>
+    `<invoice><uid>U${mark}</uid><mark>${mark}</mark><issuer><vatNumber>111111111</vatNumber></issuer><invoiceHeader><series>A</series><aa>7</aa><issueDate>2026-10-01</issueDate><invoiceType>2.1</invoiceType></invoiceHeader></invoice>`;
+  const token =
+    "<continuationToken><nextPartitionKey>PK</nextPartitionKey><nextRowKey>RK</nextRowKey></continuationToken>";
+  // The namespace prefix, and an xmlns on the list, as the XSD allows.
+  const classification = (invoiceMark: string, body: string) =>
+    `<expensesClassificationsDoc xmlns:ecls="https://www.aade.gr/myDATA/expensesClassificaton/v1.0"><expensesInvoiceClassification><ecls:invoiceMark>${invoiceMark}</ecls:invoiceMark><ecls:classificationMark>900</ecls:classificationMark>${body}</expensesInvoiceClassification></expensesClassificationsDoc>`;
+  const doc = (inner: string) => `<RequestedDoc>${inner}</RequestedDoc>`;
+
+  function respond(...bodies: string[]) {
+    const mock = vi.fn();
+    for (const body of bodies) mock.mockResolvedValueOnce(new Response(body));
+    global.fetch = mock;
+    return mock;
+  }
+
+  it("requestDocs follows the continuation token and joins the pages", async () => {
+    const mock = respond(
+      doc(`${token}<invoicesDoc>${invoice("1")}</invoicesDoc>`),
+      doc(
+        `<invoicesDoc>${invoice("2")}</invoicesDoc><cancelledInvoicesDoc><cancelledInvoice><invoiceMark>1</invoiceMark><cancellationMark>55</cancellationMark></cancelledInvoice></cancelledInvoicesDoc>`,
+      ),
+    );
+
+    const result = await requestDocs({ mark: "0", environment: "sandbox" });
+
+    expect(mock).toHaveBeenCalledTimes(2);
+    const second = new URL(mock.mock.calls[1][0]);
+    expect(second.searchParams.get("nextPartitionKey")).toBe("PK");
+    expect(second.searchParams.get("nextRowKey")).toBe("RK");
+    if (!result.ok) throw new Error(result.error);
+    // The cancellation of document 1 was on the other page.
+    expect(
+      result.invoices.map((i) => [i.mark, i.series, i.aa, i.cancelledByMark]),
+    ).toEqual([
+      ["1", "A", "7", "55"],
+      ["2", "A", "7", null],
+    ]);
+  });
+
+  it("requestDocs fails rather than returning only the first page", async () => {
+    const mock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(doc(`${token}<invoicesDoc>${invoice("1")}</invoicesDoc>`)),
+      )
+      .mockResolvedValueOnce(new Response("down", { status: 500 }));
+    global.fetch = mock;
+
+    const result = await requestDocs({ mark: "0", environment: "sandbox" });
+    expect(result).toMatchObject({ ok: false, status: 500 });
+  });
+
+  it("requestExpenseClassifications reads characterizations and rejections", async () => {
+    const mock = respond(
+      doc(
+        classification(
+          "1",
+          "<ecls:invoicesExpensesClassificationDetails><ecls:lineNumber>1</ecls:lineNumber></ecls:invoicesExpensesClassificationDetails>",
+        ) +
+          classification("2", "<ecls:transactionMode>1</ecls:transactionMode>"),
+      ),
+    );
+
+    const result = await requestExpenseClassifications({
+      mark: "0",
+      environment: "sandbox",
+    });
+
+    expect(mock.mock.calls[0][0]).toBe(
+      "https://mydataapidev.aade.gr/RequestTransmittedDocs?mark=0",
+    );
+    expect(result).toEqual({
+      ok: true,
+      classifications: [
+        { invoiceMark: "1", classificationMark: "900", transactionMode: null },
+        { invoiceMark: "2", classificationMark: "900", transactionMode: 1 },
+      ],
+    });
+  });
+
+  it("treats a self-closing list as empty", async () => {
+    respond(doc("<expensesClassificationsDoc /><invoicesDoc />"));
+    expect(
+      await requestExpenseClassifications({ mark: "0", environment: "sandbox" }),
+    ).toEqual({ ok: true, classifications: [] });
+  });
+
+  it("requestE3ExpenseMarks keeps only expense rows, once per MARK", async () => {
+    const row = (mark: string, category: string) =>
+      `<E3Info><V_Afm>111111111</V_Afm><V_Mark>${mark}</V_Mark><V_Class_Category>${category}</V_Class_Category></E3Info>`;
+    respond(
+      `<RequestedE3Info>${row("1", "category2_5")}${row("1", "category2_4")}${row("2", "category1_3")}<E3Info><V_Mark>3</V_Mark></E3Info></RequestedE3Info>`,
+    );
+
+    expect(
+      await requestE3ExpenseMarks({
+        dateFrom: "01/08/2026",
+        dateTo: "24/08/2026",
+        environment: "sandbox",
+      }),
+    ).toEqual({ ok: true, marks: ["1"] });
+  });
 });

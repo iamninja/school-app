@@ -254,10 +254,12 @@ describe("TeacherExpenses - myDATA Documents", () => {
     vi.mocked(myDataDocumentsActions.listMyDataDocumentsAction).mockResolvedValue([
       {
         uid: "U1",
-        mark: "1",
+        mark: "400000000000001",
         issuerVatNumber: "123456789",
         counterpartVatNumber: "987654321",
         issueDate: "2026-08-24",
+        series: "A",
+        aa: "12",
         invoiceType: "2.1",
         currency: "EUR",
         totalNetValue: 7.5,
@@ -266,6 +268,9 @@ describe("TeacherExpenses - myDATA Documents", () => {
         paymentMethods: [{ type: 7, amount: 9.3 }],
         qrCodeUrl: null,
         downloadingInvoiceUrl: "https://e-invoicing.gr/view/1",
+        cancelledByMark: null,
+        status: "needed",
+        statusNote: null,
       },
     ]);
 
@@ -276,8 +281,9 @@ describe("TeacherExpenses - myDATA Documents", () => {
       expect(screen.getByText("123456789")).toBeInTheDocument();
     });
     expect(screen.getByText(/POS \/ e-POS/)).toBeInTheDocument();
-    expect(screen.getByText("Τιμολόγιο Παροχής")).toBeInTheDocument();
-    expect(screen.getByText("2.1")).toBeInTheDocument();
+    expect(screen.getByText("2.1 Τιμολόγιο Παροχής")).toBeInTheDocument();
+    expect(screen.getByText("A 12")).toBeInTheDocument();
+    expect(screen.getByText("400000000000001")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view/i })).toHaveAttribute(
       "href",
       "https://e-invoicing.gr/view/1",

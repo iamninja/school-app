@@ -524,7 +524,6 @@ describe("parseTransmittedDocs", () => {
     const [transmitted] = parseTransmittedDocs(xml).documents;
     expect(transmitted).toMatchObject(requested);
     expect(transmitted.cancelledByMark).toBe("9");
-    // The existing parser's output shape is unchanged.
-    expect(Object.keys(requested)).not.toContain("cancelledByMark");
+    expect(requested.cancelledByMark).toBe("9");
   });
 });
