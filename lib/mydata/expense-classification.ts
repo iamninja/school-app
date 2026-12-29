@@ -4,11 +4,13 @@ import type { ExpenseClassification, RequestedInvoice } from "@/lib/mydata/clien
  * Works out which supplier documents still need a χαρακτηρισμός εξόδου.
  * Pure, so the rules are testable.
  *
- * AADE's API (v2.0.2) has no "uncharacterized" flag, so it is derived from
- * two independent sources: the characterizations submitted
- * (expensesClassificationsDoc) and the documents counted as expenses in the
- * E3 (RequestE3Info). A document is only called characterized when both
- * say so; when they disagree the answer is "check", never a guess.
+ * AADE's API (v2.0.2) has no "uncharacterized" flag. What decides is
+ * whether the document counts as an expense in the E3 (RequestE3Info):
+ * confirmed on real documents (2026-12-29), where the ones characterized on
+ * the myDATA site were there and the uncharacterized ones weren't. The
+ * submitted characterizations (expensesClassificationsDoc) did NOT include
+ * those made on the site, so their absence means nothing; they are read for
+ * rejections, differing amounts, and ones sent that aren't in the E3.
  */
 
 export type ExpenseClassificationStatus =
@@ -71,12 +73,9 @@ export function classifySupplierDocuments(
     if (submitted?.transactionMode === DEVIATION) {
       return check("Marked as having different amounts");
     }
-    if (submitted && e3) return plain("characterized");
+    if (e3) return plain("characterized");
     if (submitted) {
       return check("A characterization was sent, but it isn't in the E3 data");
-    }
-    if (e3) {
-      return check("In the E3 data, but no characterization was found");
     }
     if (MOVEMENT_TYPE.test(invoice.invoiceType ?? "")) return plain("not_needed");
     return plain("needed");

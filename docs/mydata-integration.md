@@ -80,14 +80,13 @@ only works on the live site). Checked against the v2.0.2 ERP document and
 XSDs of September 2026.
 
 - AADE has no "uncharacterized" flag. `lib/mydata/expense-classification.ts`
-  derives it from `RequestDocs` (documents others sent for our ΑΦΜ) and two
-  sources of characterizations: `expensesClassificationsDoc` in
-  `RequestTransmittedDocs` (the ones we submitted) and `RequestE3Info` (E3
-  rows by MARK).
-- Both sources must agree before a document shows as characterized. If
-  only one has it, the card says "Check on myDATA".
-- Not yet confirmed on real data: that a characterization made on the
-  myDATA site appears in both sources.
+  derives it from `RequestDocs` (documents others sent for our ΑΦΜ) and
+  `RequestE3Info` (E3 rows by MARK): a document with an expense row there
+  is characterized. Confirmed on real documents, 2026-12-29.
+- Characterizations made on the myDATA site do **not** come back in
+  `RequestTransmittedDocs` (`expensesClassificationsDoc`). That call is
+  read only for rejections, differing amounts, and characterizations sent
+  but missing from the E3 ("Check on myDATA").
 - Greek suppliers' names are not accepted in the XML (§5.1), so names come
   from the logged expenses with the same ΑΦΜ.
 - Submitting one would be `SendExpensesClassification` (§4.2.3). Not built.
