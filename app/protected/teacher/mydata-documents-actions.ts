@@ -3,7 +3,16 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireTeacher } from "@/lib/auth/require-teacher";
 import { ExpectedError } from "@/lib/expected-error";
-import { requestDocs, type RequestedInvoice } from "@/lib/mydata/client";
+import {
+  requestDocs,
+  requestE3ExpenseMarks,
+  requestExpenseClassifications,
+} from "@/lib/mydata/client";
+import {
+  classifySupplierDocuments,
+  markBefore,
+  type SupplierDocument,
+} from "@/lib/mydata/expense-classification";
 
 async function requireTeacherSession() {
   const supabase = await createClient();
@@ -18,6 +27,10 @@ async function requireTeacherSession() {
   await requireTeacher(supabase, user.id);
 }
 
+function isDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+}
+
 /** yyyy-MM-dd (an <input type="date"> value) -> AADE's required dd/MM/yyyy. */
 function toAadeDate(isoDate: string): string {
   const [year, month, day] = isoDate.split("-");
@@ -26,7 +39,12 @@ function toAadeDate(isoDate: string): string {
 
 /**
  * Documents suppliers/customers have transmitted to myDATA that reference
- * this business - read-only, no import into `expenses` (see TODO.md).
+ * this business, each with whether it still needs a χαρακτηρισμός εξόδου
+ * (lib/mydata/expense-classification.ts). Read-only: nothing is submitted
+ * to AADE and nothing is imported into `expenses`.
+ *
+ * Every read must succeed. Without the characterizations, documents that
+ * are already done would show as still to do.
  *
  * Deliberately always queries the "production" environment, unlike
  * sendInvoiceXml which resolves integration_settings.active_environment:
@@ -37,23 +55,47 @@ function toAadeDate(isoDate: string): string {
  * gates real filing, not this lookup.
  */
 export async function listMyDataDocumentsAction(params: {
-  dateFrom?: string; // yyyy-MM-dd
-  dateTo?: string; // yyyy-MM-dd
-}): Promise<RequestedInvoice[]> {
+  dateFrom: string; // yyyy-MM-dd
+  dateTo: string; // yyyy-MM-dd
+}): Promise<SupplierDocument[]> {
   await requireTeacherSession();
 
-  const result = await requestDocs({
-    mark: "0",
-    dateFrom: params.dateFrom ? toAadeDate(params.dateFrom) : undefined,
-    dateTo: params.dateTo ? toAadeDate(params.dateTo) : undefined,
-    environment: "production",
-  });
+  if (!isDate(params.dateFrom) || !isDate(params.dateTo)) {
+    throw new ExpectedError("Pick both dates");
+  }
+  if (params.dateFrom > params.dateTo) {
+    throw new ExpectedError("The first date must be before the last one");
+  }
+  const dateFrom = toAadeDate(params.dateFrom);
+  const dateTo = toAadeDate(params.dateTo);
+  const environment = "production";
 
-  if (!result.ok) {
+  const received = await requestDocs({
+    mark: "0",
+    dateFrom,
+    dateTo,
+    environment,
+  });
+  if (!received.ok) {
     // Missing/unconfigured production credentials is a normal state for a
     // teacher who hasn't set them up yet, not a bug.
-    throw new ExpectedError(result.error ?? "Could not reach myDATA");
+    throw new ExpectedError(received.error);
   }
+  if (received.invoices.length === 0) return [];
 
-  return result.invoices ?? [];
+  const [submitted, e3] = await Promise.all([
+    requestExpenseClassifications({
+      mark: markBefore(received.invoices),
+      environment,
+    }),
+    requestE3ExpenseMarks({ dateFrom, dateTo, environment }),
+  ]);
+  if (!submitted.ok) throw new ExpectedError(submitted.error);
+  if (!e3.ok) throw new ExpectedError(e3.error);
+
+  return classifySupplierDocuments(
+    received.invoices,
+    [...received.classifications, ...submitted.classifications],
+    e3.marks,
+  );
 }

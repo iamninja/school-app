@@ -130,12 +130,13 @@ function extractAllTags(xml: string, tag: string): string[] {
  * string, for scoping a nested extraction - e.g. RequestedDoc's
  * <issuer><vatNumber> and <counterpart><vatNumber> share a tag name, so
  * extractTag alone can't tell them apart. Extract the block first, then
- * extractTag *within* that substring.
+ * extractTag *within* that substring. The opening tag may carry attributes
+ * (an xmlns, say); a self-closing <tag /> is not a block.
  */
 function extractBlocks(xml: string, tag: string): string[] {
   const matches = xml.matchAll(
     new RegExp(
-      `<(?:[a-zA-Z0-9]+:)?${tag}>([\\s\\S]*?)</(?:[a-zA-Z0-9]+:)?${tag}>`,
+      `<(?:[a-zA-Z0-9]+:)?${tag}(?:\\s[^>]*)?(?<!/)>([\\s\\S]*?)</(?:[a-zA-Z0-9]+:)?${tag}>`,
       "g",
     ),
   );
@@ -333,6 +334,8 @@ export interface RequestedInvoice {
   counterpartVatNumber: string | null;
   /** As returned by AADE - yyyy-MM-dd. */
   issueDate: string | null;
+  series: string | null;
+  aa: string | null;
   invoiceType: string | null;
   currency: string | null;
   totalNetValue: number | null;
@@ -341,14 +344,28 @@ export interface RequestedInvoice {
   paymentMethods: { type: number; amount: number }[];
   qrCodeUrl: string | null;
   downloadingInvoiceUrl: string | null;
+  /** MARK of the cancellation, when this document was cancelled. */
+  cancelledByMark: string | null;
 }
 
-export interface RequestDocsResult {
-  ok: boolean;
-  status?: number;
-  error?: string;
-  invoices?: RequestedInvoice[];
+/**
+ * One χαρακτηρισμός εξόδων submitted separately from its document
+ * (InvoiceExpensesClassificationType, §4.2.3).
+ */
+export interface ExpenseClassification {
+  invoiceMark: string;
+  classificationMark: string | null;
+  /** 1 = rejected, 2 = amounts differ; null when it carries E3 lines. */
+  transactionMode: number | null;
 }
+
+export type RequestDocsResult =
+  | {
+      ok: true;
+      invoices: RequestedInvoice[];
+      classifications: ExpenseClassification[];
+    }
+  | { ok: false; status?: number; error: string };
 
 /**
  * Parses RequestedDoc's <invoicesDoc><invoice>...</invoice></invoicesDoc>
@@ -382,6 +399,8 @@ function parseRequestedInvoice(invoiceXml: string): RequestedInvoice {
     issuerVatNumber: extractTag(issuerBlock, "vatNumber"),
     counterpartVatNumber: extractTag(counterpartBlock, "vatNumber"),
     issueDate: extractTag(headerBlock, "issueDate"),
+    series: extractTag(headerBlock, "series"),
+    aa: extractTag(headerBlock, "aa"),
     invoiceType: extractTag(headerBlock, "invoiceType"),
     currency: extractTag(headerBlock, "currency"),
     totalNetValue: toNumberOrNull(extractTag(summaryBlock, "totalNetValue")),
@@ -392,25 +411,77 @@ function parseRequestedInvoice(invoiceXml: string): RequestedInvoice {
     paymentMethods,
     qrCodeUrl: extractTag(invoiceXml, "qrCodeUrl"),
     downloadingInvoiceUrl: extractTag(invoiceXml, "downloadingInvoiceUrl"),
+    cancelledByMark: extractTag(invoiceXml, "cancelledByMark"),
   };
 }
 
+/** The expensesClassificationsDoc list of a RequestedDoc (§6.2). */
+export function parseExpenseClassifications(
+  xml: string,
+): ExpenseClassification[] {
+  return extractBlocks(xml, "expensesClassificationsDoc").flatMap((docXml) =>
+    extractBlocks(docXml, "expensesInvoiceClassification").flatMap((block) => {
+      const invoiceMark = extractTag(block, "invoiceMark");
+      if (!invoiceMark) return [];
+      return [
+        {
+          invoiceMark,
+          classificationMark: extractTag(block, "classificationMark"),
+          transactionMode: toNumberOrNull(extractTag(block, "transactionMode")),
+        },
+      ];
+    }),
+  );
+}
+
+/** Invoice MARKs in a RequestedDoc's cancelledInvoicesDoc list (§6.2). */
+function parseCancelledMarks(xml: string): Map<string, string> {
+  return new Map(
+    extractBlocks(xml, "cancelledInvoicesDoc").flatMap((docXml) =>
+      extractBlocks(docXml, "cancelledInvoice").flatMap((block) => {
+        const mark = extractTag(block, "invoiceMark");
+        const cancellation = extractTag(block, "cancellationMark");
+        return mark && cancellation
+          ? ([[mark, cancellation]] as [string, string][])
+          : [];
+      }),
+    ),
+  );
+}
+
 /**
- * GET RequestDocs - documents OTHER parties (suppliers, customers) have
- * submitted to myDATA that reference this business's ΑΦΜ, i.e. what a
- * supplier's own invoice-to-us looks like from AADE's side with no manual
- * upload on our end. `mark` is an exclusive lower bound (same semantics
- * as verifyReceiptMark above) - pass "0" to fetch everything.
- *
- * Verified against production (2026-08-24) - see parseRequestedDocs.
+ * MARKs that have an expense (category2_x) row in a RequestE3Info response
+ * (§4.2.11), i.e. that already count as an expense in the E3.
  */
-export async function requestDocs(params: {
-  mark: string;
-  dateFrom?: string; // dd/MM/yyyy
-  dateTo?: string; // dd/MM/yyyy
-  environment: "sandbox" | "production";
-}): Promise<RequestDocsResult> {
-  const { mark, dateFrom, dateTo, environment } = params;
+export function parseE3ExpenseMarks(xml: string): string[] {
+  const marks = extractBlocks(xml, "E3Info").flatMap((block) => {
+    const mark = extractTag(block, "V_Mark");
+    const category = extractTag(block, "V_Class_Category");
+    return mark && category?.startsWith("category2_") ? [mark] : [];
+  });
+  return [...new Set(marks)];
+}
+
+/** Safety cap on continuation-token pages for any one read. */
+const MAX_PAGES = 20;
+
+/**
+ * GETs every page of one of AADE's read methods, following the
+ * continuation token until none is returned. All or nothing: a failed
+ * page, or a token still outstanding after MAX_PAGES, is ok:false, never a
+ * partial success - a list that quietly stops short looks complete.
+ *
+ * The production guard (baseUrl) throws ExpectedError before any
+ * credential is decrypted; network/HTTP failures are returned.
+ */
+async function getAllPages(
+  method: "RequestDocs" | "RequestTransmittedDocs" | "RequestE3Info",
+  params: Record<string, string | undefined>,
+  environment: "sandbox" | "production",
+): Promise<
+  | { ok: true; pages: string[] }
+  | { ok: false; status?: number; error: string; raw: string }
+> {
   const base = baseUrl(environment);
 
   const [userId, subscriptionKey] = await Promise.all([
@@ -422,50 +493,164 @@ export async function requestDocs(params: {
     ),
   ]);
 
-  const query = new URLSearchParams({ mark });
-  if (dateFrom) query.set("dateFrom", dateFrom);
-  if (dateTo) query.set("dateTo", dateTo);
-
-  let response: Response;
-  try {
-    response = await fetch(`${base}/RequestDocs?${query.toString()}`, {
-      method: "GET",
-      headers: {
-        "aade-user-id": userId,
-        "ocp-apim-subscription-key": subscriptionKey,
-      },
-    });
-  } catch (error: unknown) {
-    return {
-      ok: false,
-      error: `Could not reach myDATA (${environment}): ${
-        error instanceof Error ? error.message : "network error"
-      }`,
-    };
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value) query.set(name, value);
   }
 
-  const body = await response.text();
+  const pages: string[] = [];
+  while (pages.length < MAX_PAGES) {
+    let response: Response;
+    let body: string;
+    try {
+      response = await fetch(`${base}/${method}?${query.toString()}`, {
+        method: "GET",
+        headers: {
+          "aade-user-id": userId,
+          "ocp-apim-subscription-key": subscriptionKey,
+        },
+      });
+      body = await response.text();
+    } catch (error: unknown) {
+      return {
+        ok: false,
+        error: `Could not reach myDATA (${environment}): ${
+          error instanceof Error ? error.message : "network error"
+        }`,
+        raw: "",
+      };
+    }
 
-  if (response.status === 401 || response.status === 403) {
-    return {
-      ok: false,
-      status: response.status,
-      error: `myDATA rejected the credentials (HTTP ${response.status}) for the ${environment} environment.`,
-    };
-  }
-  if (!response.ok) {
-    return {
-      ok: false,
-      status: response.status,
-      error: `myDATA returned HTTP ${response.status}: ${body.slice(0, 500)}`,
-    };
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ok: false,
+        status: response.status,
+        error: `myDATA rejected the credentials (HTTP ${response.status}) for the ${environment} environment.`,
+        raw: body,
+      };
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        error: `myDATA returned HTTP ${response.status}: ${body.slice(0, 500)}`,
+        raw: body,
+      };
+    }
+
+    pages.push(body);
+    const { nextPartitionKey, nextRowKey } = parseContinuationToken(body);
+    if (!nextPartitionKey || !nextRowKey) return { ok: true, pages };
+    query.set("nextPartitionKey", nextPartitionKey);
+    query.set("nextRowKey", nextRowKey);
   }
 
   return {
-    ok: true,
-    status: response.status,
-    invoices: parseRequestedDocs(body),
+    ok: false,
+    error: `myDATA ${method} still had more results after ${MAX_PAGES} pages - narrow the date range and try again.`,
+    raw: "",
   };
+}
+
+function parseContinuationToken(xml: string): {
+  nextPartitionKey: string | null;
+  nextRowKey: string | null;
+} {
+  const tokenBlock = extractBlocks(xml, "continuationToken")[0] ?? "";
+  return {
+    nextPartitionKey: extractTag(tokenBlock, "nextPartitionKey") || null,
+    nextRowKey: extractTag(tokenBlock, "nextRowKey") || null,
+  };
+}
+
+/**
+ * GET RequestDocs - documents OTHER parties (suppliers, customers) have
+ * submitted to myDATA that reference this business's ΑΦΜ, i.e. what a
+ * supplier's own invoice-to-us looks like from AADE's side with no manual
+ * upload on our end. `mark` is an exclusive lower bound (same semantics
+ * as verifyReceiptMark above) - pass "0" to fetch everything.
+ *
+ * Also returns any expense characterizations OTHER users submitted (an
+ * accountant, say); the business's own come from
+ * requestExpenseClassifications.
+ *
+ * Verified against production (2026-08-24) - see parseRequestedDocs.
+ */
+export async function requestDocs(params: {
+  mark: string;
+  dateFrom?: string; // dd/MM/yyyy
+  dateTo?: string; // dd/MM/yyyy
+  environment: "sandbox" | "production";
+}): Promise<RequestDocsResult> {
+  const { mark, dateFrom, dateTo, environment } = params;
+  const result = await getAllPages(
+    "RequestDocs",
+    { mark, dateFrom, dateTo },
+    environment,
+  );
+  if (!result.ok) {
+    return { ok: false, status: result.status, error: result.error };
+  }
+
+  // A cancellation can sit on a different page from its document.
+  const cancelled = new Map(
+    result.pages.flatMap((page) => [...parseCancelledMarks(page)]),
+  );
+  return {
+    ok: true,
+    invoices: result.pages.flatMap(parseRequestedDocs).map((invoice) => ({
+      ...invoice,
+      cancelledByMark:
+        invoice.cancelledByMark ?? cancelled.get(invoice.mark) ?? null,
+    })),
+    classifications: result.pages.flatMap(parseExpenseClassifications),
+  };
+}
+
+/**
+ * Expense characterizations THIS business submitted
+ * (RequestTransmittedDocs, §4.2.7). `mark` is an exclusive lower bound:
+ * pass one below the oldest document's MARK, since a characterization's own
+ * MARK is always newer than its document's. No date filter: AADE's applies
+ * to the issue date, and the spec doesn't say what that means for a
+ * characterization.
+ */
+export async function requestExpenseClassifications(params: {
+  mark: string;
+  environment: "sandbox" | "production";
+}): Promise<
+  | { ok: true; classifications: ExpenseClassification[] }
+  | { ok: false; error: string }
+> {
+  const result = await getAllPages(
+    "RequestTransmittedDocs",
+    { mark: params.mark },
+    params.environment,
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  return {
+    ok: true,
+    classifications: result.pages.flatMap(parseExpenseClassifications),
+  };
+}
+
+/**
+ * MARKs AADE counts as expenses in the E3 for documents issued in a period
+ * (RequestE3Info, §4.2.11; both dates are required there).
+ */
+export async function requestE3ExpenseMarks(params: {
+  dateFrom: string; // dd/MM/yyyy
+  dateTo: string; // dd/MM/yyyy
+  environment: "sandbox" | "production";
+}): Promise<{ ok: true; marks: string[] } | { ok: false; error: string }> {
+  const { dateFrom, dateTo, environment } = params;
+  const result = await getAllPages(
+    "RequestE3Info",
+    { dateFrom, dateTo, GroupedPerDay: "false" },
+    environment,
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, marks: result.pages.flatMap(parseE3ExpenseMarks) };
 }
 
 export interface MyDataVerification {
@@ -564,19 +749,14 @@ export async function verifyReceiptMark(
 }
 
 export interface TransmittedInvoice extends RequestedInvoice {
-  series: string | null;
-  aa: string | null;
-  /** MARK of the cancellation, when this document was cancelled. */
-  cancelledByMark: string | null;
   /** The document's own <invoice>...</invoice> XML, verbatim, for templates/audit. */
   rawXml: string;
 }
 
 /**
  * Parses one page of a RequestTransmittedDocs response: the same
- * RequestedDoc shape parseRequestedDocs reads, plus the fields we need
- * for documents WE transmitted (series/aa, cancellation) and each
- * invoice's verbatim XML, and the continuation token (§4.2.7) when AADE
+ * RequestedDoc shape parseRequestedDocs reads, plus each invoice's
+ * verbatim XML, and the continuation token (§4.2.7) when AADE
  * has more results than fit on this page.
  */
 export function parseTransmittedDocs(xml: string): {
@@ -588,26 +768,12 @@ export function parseTransmittedDocs(xml: string): {
     (invoicesDocXml) =>
       extractOuterBlocks(invoicesDocXml, "invoice").map((rawXml) => {
         const invoiceXml = extractBlocks(rawXml, "invoice")[0] ?? "";
-        const headerBlock = extractBlocks(invoiceXml, "invoiceHeader")[0] ?? "";
-        return {
-          ...parseRequestedInvoice(invoiceXml),
-          series: extractTag(headerBlock, "series"),
-          aa: extractTag(headerBlock, "aa"),
-          cancelledByMark: extractTag(invoiceXml, "cancelledByMark"),
-          rawXml,
-        };
+        return { ...parseRequestedInvoice(invoiceXml), rawXml };
       }),
   );
 
-  const tokenBlock = extractBlocks(xml, "continuationToken")[0] ?? "";
-  const nextPartitionKey = extractTag(tokenBlock, "nextPartitionKey") || null;
-  const nextRowKey = extractTag(tokenBlock, "nextRowKey") || null;
-
-  return { documents, nextPartitionKey, nextRowKey };
+  return { documents, ...parseContinuationToken(xml) };
 }
-
-/** Safety cap on continuation-token pages for requestTransmittedDocs. */
-const MAX_TRANSMITTED_DOCS_PAGES = 20;
 
 /**
  * GET RequestTransmittedDocs - documents THIS business transmitted to
@@ -615,7 +781,7 @@ const MAX_TRANSMITTED_DOCS_PAGES = 20;
  * documents 13.3 / 14.5 / 16.1), so we can record their MARK and reuse
  * their exact XML shape. Always starts from mark=0 and follows AADE's
  * continuation token (nextPartitionKey/nextRowKey) until none is returned,
- * capped at MAX_TRANSMITTED_DOCS_PAGES pages - hitting the cap with a token
+ * capped at MAX_PAGES pages - hitting the cap with a token
  * still outstanding is reported as ok:false, never as a partial success.
  *
  * Same conventions as requestDocs: the production guard (baseUrl) throws
@@ -632,83 +798,17 @@ export async function requestTransmittedDocs(params: {
   | { ok: false; error: string; raw: string }
 > {
   const { dateFrom, dateTo, invType, environment } = params;
-  const base = baseUrl(environment);
-
-  const [userId, subscriptionKey] = await Promise.all([
-    getDecryptedCredentialForEnvironment(PROVIDER, "user_id", environment),
-    getDecryptedCredentialForEnvironment(
-      PROVIDER,
-      "subscription_key",
-      environment,
-    ),
-  ]);
-
-  const documents: TransmittedInvoice[] = [];
-  let nextPartitionKey: string | null = null;
-  let nextRowKey: string | null = null;
-
-  for (let page = 0; page < MAX_TRANSMITTED_DOCS_PAGES; page++) {
-    const query = new URLSearchParams({ mark: "0" });
-    if (dateFrom) query.set("dateFrom", dateFrom);
-    if (dateTo) query.set("dateTo", dateTo);
-    if (invType) query.set("invType", invType);
-    if (nextPartitionKey && nextRowKey) {
-      query.set("nextPartitionKey", nextPartitionKey);
-      query.set("nextRowKey", nextRowKey);
-    }
-
-    let response: Response;
-    try {
-      response = await fetch(
-        `${base}/RequestTransmittedDocs?${query.toString()}`,
-        {
-          method: "GET",
-          headers: {
-            "aade-user-id": userId,
-            "ocp-apim-subscription-key": subscriptionKey,
-          },
-        },
-      );
-    } catch (error: unknown) {
-      return {
-        ok: false,
-        error: `Could not reach myDATA (${environment}): ${
-          error instanceof Error ? error.message : "network error"
-        }`,
-        raw: "",
-      };
-    }
-
-    const body = await response.text();
-
-    if (response.status === 401 || response.status === 403) {
-      return {
-        ok: false,
-        error: `myDATA rejected the credentials (HTTP ${response.status}) for the ${environment} environment.`,
-        raw: body,
-      };
-    }
-    if (!response.ok) {
-      return {
-        ok: false,
-        error: `myDATA returned HTTP ${response.status}: ${body.slice(0, 500)}`,
-        raw: body,
-      };
-    }
-
-    const parsed = parseTransmittedDocs(body);
-    documents.push(...parsed.documents);
-    nextPartitionKey = parsed.nextPartitionKey;
-    nextRowKey = parsed.nextRowKey;
-    if (!nextPartitionKey || !nextRowKey) return { ok: true, documents };
-  }
-
-  // Still a continuation token after the cap: returning what we have as
-  // ok would be a silent gap in the import, so fail loudly instead.
+  const result = await getAllPages(
+    "RequestTransmittedDocs",
+    { mark: "0", dateFrom, dateTo, invType },
+    environment,
+  );
+  if (!result.ok) return { ok: false, error: result.error, raw: result.raw };
   return {
-    ok: false,
-    error: `myDATA RequestTransmittedDocs still had more results after ${MAX_TRANSMITTED_DOCS_PAGES} pages - narrow the date range and try again.`,
-    raw: "",
+    ok: true,
+    documents: result.pages.flatMap(
+      (page) => parseTransmittedDocs(page).documents,
+    ),
   };
 }
 
