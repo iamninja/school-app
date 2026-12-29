@@ -15,6 +15,7 @@ vi.mock("@/app/protected/teacher/expense-actions", () => ({
 
 vi.mock("@/app/protected/teacher/mydata-documents-actions", () => ({
   listMyDataDocumentsAction: vi.fn(),
+  lookUpSupplierNamesAction: vi.fn(async () => ({})),
 }));
 
 vi.mock("sonner", () => ({

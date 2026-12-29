@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 
-import { listMyDataDocumentsAction } from "@/app/protected/teacher/mydata-documents-actions";
+import {
+  listMyDataDocumentsAction,
+  lookUpSupplierNamesAction,
+} from "@/app/protected/teacher/mydata-documents-actions";
 import { MyDataSupplierDocuments } from "@/components/mydata-supplier-documents";
 import type { SupplierDocument } from "@/lib/mydata/expense-classification";
 import type { Expense } from "@/lib/types/database";
 
 vi.mock("@/app/protected/teacher/mydata-documents-actions", () => ({
   listMyDataDocumentsAction: vi.fn(),
+  lookUpSupplierNamesAction: vi.fn(),
 }));
 
 vi.mock("sonner", () => ({
@@ -65,6 +70,7 @@ async function check(documents: SupplierDocument[], expenses: Expense[] = []) {
 describe("MyDataSupplierDocuments", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(lookUpSupplierNamesAction).mockResolvedValue({});
   });
 
   it("opens on what needs attention, with everything one click away", async () => {
@@ -104,6 +110,35 @@ describe("MyDataSupplierDocuments", () => {
     expect(screen.getByText("Βιβλιοπωλείο")).toBeInTheDocument();
     expect(screen.getByText("111111111")).toBeInTheDocument();
     expect(screen.getByText("333333333")).toBeInTheDocument();
+  });
+
+  it("adds VIES names, with the legal name on hover, after the list shows", async () => {
+    vi.mocked(lookUpSupplierNamesAction).mockResolvedValue({
+      "333333333": { name: "ΔΟΚΙΜΗ", legalName: "ΔΟΚΙΜΗ ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ" },
+    });
+    await check(
+      [
+        supplierDocument({ mark: "101" }),
+        supplierDocument({ mark: "102", issuerVatNumber: "333333333" }),
+        supplierDocument({ mark: "103", issuerVatNumber: "333333333" }),
+      ],
+      [expense],
+    );
+
+    const names = await screen.findAllByText("ΔΟΚΙΜΗ");
+    expect(names).toHaveLength(2);
+    expect(names[0]).toHaveAttribute("title", "ΔΟΚΙΜΗ ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ");
+    // Not asked about the supplier already named in the expenses.
+    expect(lookUpSupplierNamesAction).toHaveBeenCalledWith(["333333333"]);
+    expect(screen.getByText("Βιβλιοπωλείο")).toBeInTheDocument();
+  });
+
+  it("keeps the list, with no error, when the names can't be fetched", async () => {
+    vi.mocked(lookUpSupplierNamesAction).mockRejectedValue(new Error("down"));
+    await check([supplierDocument({ mark: "101" })]);
+    await waitFor(() => expect(lookUpSupplierNamesAction).toHaveBeenCalled());
+    expect(screen.getByText("111111111")).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("clears the old list when a later check fails", async () => {

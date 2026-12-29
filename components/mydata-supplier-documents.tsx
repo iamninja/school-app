@@ -4,7 +4,10 @@ import * as React from "react";
 import { toast } from "sonner";
 import { format, subDays } from "date-fns";
 
-import { listMyDataDocumentsAction } from "@/app/protected/teacher/mydata-documents-actions";
+import {
+  listMyDataDocumentsAction,
+  lookUpSupplierNamesAction,
+} from "@/app/protected/teacher/mydata-documents-actions";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +36,8 @@ import {
 import { describeInvoiceType } from "@/lib/mydata/invoice-types";
 import { athensToday } from "@/lib/push/athens-time";
 import type { Expense } from "@/lib/types/database";
+// Type-only: lib/vies.ts is server-only.
+import type { BusinessName } from "@/lib/vies";
 
 // AADE's own payment-method codes (spec §8.12) - a supplier's document can
 // carry any of these, unlike our own receipts which narrow to the ones a
@@ -81,8 +86,8 @@ function amount(value: number | null): string {
   return value === null ? "—" : formatEuro(value);
 }
 
-/** AADE gives no name for Greek suppliers, so use the one logged by hand. */
-function supplierNames(expenses: Expense[]): Map<string, string> {
+/** Names logged by hand, which win over the ones from VIES. */
+function loggedNames(expenses: Expense[]): Map<string, string> {
   return new Map(
     expenses.flatMap((expense) => {
       const afm = expense.supplier_afm?.trim();
@@ -104,14 +109,37 @@ export function MyDataSupplierDocuments({ expenses }: { expenses: Expense[] }) {
   const [isChecking, setIsChecking] = React.useState(false);
   const [showAll, setShowAll] = React.useState(false);
 
-  const names = React.useMemo(() => supplierNames(expenses), [expenses]);
+  const [viesNames, setViesNames] = React.useState<
+    Record<string, BusinessName>
+  >({});
+
+  const logged = React.useMemo(() => loggedNames(expenses), [expenses]);
   const pending = (documents ?? []).filter(needsAttention);
   const shown = showAll ? (documents ?? []) : pending;
+
+  // AADE gives no names for Greek suppliers. The list is already on screen
+  // with their ΑΦΜ, so a failure here needs no message.
+  const lookUpNames = async (found: SupplierDocument[]) => {
+    const unknown = new Set(
+      found.flatMap(({ issuerVatNumber: afm }) =>
+        afm && !logged.has(afm) && !viesNames[afm] ? [afm] : [],
+      ),
+    );
+    if (unknown.size === 0) return;
+    try {
+      const names = await lookUpSupplierNamesAction([...unknown]);
+      setViesNames((prev) => ({ ...prev, ...names }));
+    } catch {
+      // Keep showing the ΑΦΜ.
+    }
+  };
 
   const handleCheck = async () => {
     setIsChecking(true);
     try {
-      setDocuments(await listMyDataDocumentsAction(range));
+      const found = await listMyDataDocumentsAction(range);
+      setDocuments(found);
+      void lookUpNames(found);
     } catch (error: unknown) {
       // An older list would look like this check's answer.
       setDocuments(null);
@@ -222,7 +250,8 @@ export function MyDataSupplierDocuments({ expenses }: { expenses: Expense[] }) {
                       <DocumentRow
                         key={doc.mark || doc.uid}
                         doc={doc}
-                        supplierName={names.get(doc.issuerVatNumber ?? "")}
+                        loggedName={logged.get(doc.issuerVatNumber ?? "")}
+                        viesName={viesNames[doc.issuerVatNumber ?? ""]}
                       />
                     ))}
                   </TableBody>
@@ -238,11 +267,14 @@ export function MyDataSupplierDocuments({ expenses }: { expenses: Expense[] }) {
 
 function DocumentRow({
   doc,
-  supplierName,
+  loggedName,
+  viesName,
 }: {
   doc: SupplierDocument;
-  supplierName: string | undefined;
+  loggedName: string | undefined;
+  viesName: BusinessName | undefined;
 }) {
+  const supplierName = loggedName ?? viesName?.name;
   const number = [doc.series, doc.aa].filter(Boolean).join(" ");
   return (
     <TableRow>
@@ -250,7 +282,7 @@ function DocumentRow({
         {doc.issueDate ? format(new Date(doc.issueDate), "d MMM yyyy") : "—"}
       </TableCell>
       <TableCell>
-        {supplierName && <p>{supplierName}</p>}
+        {supplierName && <p title={viesName?.legalName}>{supplierName}</p>}
         <p className={supplierName ? "text-xs text-muted-foreground" : ""}>
           {doc.issuerVatNumber ?? "—"}
         </p>
