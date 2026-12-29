@@ -54,16 +54,19 @@ describe("classifySupplierDocuments", () => {
     );
   });
 
-  it("is characterized only when both sources agree", () => {
+  it("is characterized when it is in the E3, even with no submission found", () => {
+    // Characterizations made on the myDATA site only show up in the E3.
+    const onSite = status(invoice(), [], ["10"]);
+    expect(onSite.status).toBe("characterized");
+    expect(needsAttention(onSite)).toBe(false);
     expect(status(invoice(), [sent()], ["10"]).status).toBe("characterized");
+  });
 
-    const onlySent = status(invoice(), [sent()]);
-    const onlyE3 = status(invoice(), [], ["10"]);
-    for (const doc of [onlySent, onlyE3]) {
-      expect(doc.status).toBe("check");
-      expect(doc.statusNote).toBeTruthy();
-      expect(needsAttention(doc)).toBe(true);
-    }
+  it("asks to check a characterization that was sent but isn't in the E3", () => {
+    const doc = status(invoice(), [sent()]);
+    expect(doc.status).toBe("check");
+    expect(doc.statusNote).toBeTruthy();
+    expect(needsAttention(doc)).toBe(true);
   });
 
   it("recognises rejected, differing and cancelled documents", () => {
