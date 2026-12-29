@@ -7,7 +7,11 @@ import {
   requestE3ExpenseMarks,
   requestExpenseClassifications,
 } from "@/lib/mydata/client";
-import { listMyDataDocumentsAction } from "@/app/protected/teacher/mydata-documents-actions";
+import {
+  listMyDataDocumentsAction,
+  lookUpSupplierNamesAction,
+} from "@/app/protected/teacher/mydata-documents-actions";
+import { lookUpBusinessNames } from "@/lib/vies";
 import { createMockSupabaseClient } from "./support/mock-supabase";
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -22,6 +26,10 @@ vi.mock("@/lib/mydata/client", () => ({
   requestDocs: vi.fn(),
   requestE3ExpenseMarks: vi.fn(),
   requestExpenseClassifications: vi.fn(),
+}));
+
+vi.mock("@/lib/vies", () => ({
+  lookUpBusinessNames: vi.fn(async () => ({})),
 }));
 
 const sampleInvoice = {
@@ -171,5 +179,39 @@ describe("listMyDataDocumentsAction", () => {
     await expect(listMyDataDocumentsAction(RANGE)).rejects.toThrow(
       'No "user_id" credential set for production',
     );
+  });
+});
+
+describe("lookUpSupplierNamesAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createClient).mockResolvedValue(
+      createMockSupabaseClient({}, { id: "teacher-1" }) as never,
+    );
+    vi.mocked(requireTeacher).mockResolvedValue(undefined);
+  });
+
+  it("refuses a non-teacher before calling VIES", async () => {
+    vi.mocked(requireTeacher).mockRejectedValue(
+      new Error("Not authorized as a teacher"),
+    );
+    await expect(lookUpSupplierNamesAction(["111111111"])).rejects.toThrow(
+      "Not authorized as a teacher",
+    );
+    expect(lookUpBusinessNames).not.toHaveBeenCalled();
+  });
+
+  it("looks up each well-formed ΑΦΜ once, up to the limit", async () => {
+    await lookUpSupplierNamesAction([
+      "111111111",
+      "111111111",
+      "../../x",
+      "12345678",
+    ]);
+    expect(lookUpBusinessNames).toHaveBeenCalledWith(["111111111"]);
+
+    const many = Array.from({ length: 60 }, (_, i) => String(100000000 + i));
+    await lookUpSupplierNamesAction(many);
+    expect(vi.mocked(lookUpBusinessNames).mock.calls[1][0]).toHaveLength(50);
   });
 });

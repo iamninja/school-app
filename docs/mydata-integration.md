@@ -87,8 +87,13 @@ XSDs of September 2026.
   `RequestTransmittedDocs` (`expensesClassificationsDoc`). That call is
   read only for rejections, differing amounts, and characterizations sent
   but missing from the E3 ("Check on myDATA").
-- Greek suppliers' names are not accepted in the XML (§5.1), so names come
-  from the logged expenses with the same ΑΦΜ.
+- Greek suppliers' names are not accepted in the XML (§5.1). They come from
+  the logged expenses with the same ΑΦΜ, else from the EU's VAT checker
+  (`lib/vies.ts`: no key, cached 30 days, only the ΑΦΜ is sent). VIES only
+  has businesses registered for EU trade; the others show their ΑΦΜ.
+- AADE's own registry (`RgWsPublic2`) covers every business, but needs
+  special TAXISnet codes, has a monthly limit, and messages each business
+  looked up. Not used.
 - Submitting one would be `SendExpensesClassification` (§4.2.3). Not built.
   Error 323 means AADE bars the business from it by annual gross income.
 

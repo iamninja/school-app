@@ -13,6 +13,7 @@ import {
   markBefore,
   type SupplierDocument,
 } from "@/lib/mydata/expense-classification";
+import { lookUpBusinessNames, type BusinessName } from "@/lib/vies";
 
 async function requireTeacherSession() {
   const supabase = await createClient();
@@ -98,4 +99,20 @@ export async function listMyDataDocumentsAction(params: {
     [...received.classifications, ...submitted.classifications],
     e3.marks,
   );
+}
+
+/** Far more suppliers than one check returns; bounds a direct call. */
+const MAX_NAME_LOOKUPS = 50;
+
+/**
+ * Supplier names by ΑΦΜ from VIES (lib/vies.ts). Separate from the list
+ * above, so a slow or unavailable VIES never holds it up.
+ */
+export async function lookUpSupplierNamesAction(
+  afms: string[],
+): Promise<Record<string, BusinessName>> {
+  await requireTeacherSession();
+
+  const valid = [...new Set(afms)].filter((afm) => /^\d{9}$/.test(afm));
+  return lookUpBusinessNames(valid.slice(0, MAX_NAME_LOOKUPS));
 }
